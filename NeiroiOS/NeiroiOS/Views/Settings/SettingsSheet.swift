@@ -13,9 +13,6 @@ struct SettingsSheet: View {
     @State private var clearedNotice = false
     @State private var clearedArtworkNotice = false
     @State private var showEqualizer = false
-    @State private var showOpenLinkAlert = false
-    @State private var linkInput = ""
-    @State private var linkStatusMessage: String?
 
     private let selectablePresets: [ThemePreset] = [
         .appleRed, .moonGold, .coralOrange, .oceanBlue, .irisPurple, .emeraldGreen, .sakuraPink,
@@ -239,7 +236,7 @@ struct SettingsSheet: View {
                     Text(player.audioQuality.detailDescription)
                 }
 
-                Section("Storage & Links") {
+                Section("Storage") {
                     LabeledContent("Offline Downloads") {
                         Text(downloads.downloads.isEmpty ? "0" : "\(downloads.downloads.count) · \(downloads.formattedTotalSize)")
                             .foregroundStyle(.secondary)
@@ -262,19 +259,6 @@ struct SettingsSheet: View {
                             }
                         }
                     }
-
-                    Button {
-                        linkInput = UIPasteboard.general.string ?? ""
-                        showOpenLinkAlert = true
-                    } label: {
-                        Label("Open YouTube / YTM Link", systemImage: "link")
-                    }
-
-                    if let linkStatusMessage {
-                        Text(linkStatusMessage)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
                 }
 
                 Section("About") {
@@ -294,25 +278,6 @@ struct SettingsSheet: View {
                     .environment(player)
                     .environment(theme)
                     .tint(theme.accent)
-            }
-            .alert("Open YouTube / YTM Link", isPresented: $showOpenLinkAlert) {
-                TextField("https://music.youtube.com/...", text: $linkInput)
-                Button("Cancel", role: .cancel) {}
-                Button("Open") {
-                    let raw = linkInput
-                    Task {
-                        do {
-                            let ok = try await NeiroLinkHandler.openText(raw, ytm: player.ytm, player: player, coordinator: coordinator)
-                            if ok {
-                                dismiss()
-                            } else {
-                                linkStatusMessage = String(localized: "Unrecognized YouTube link.")
-                            }
-                        } catch {
-                            linkStatusMessage = error.localizedDescription
-                        }
-                    }
-                }
             }
         }
     }

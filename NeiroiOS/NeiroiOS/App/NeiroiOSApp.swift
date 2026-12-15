@@ -8,9 +8,8 @@ struct NeiroiOSApp: App {
     @State private var player: PlayerEngine
     @State private var lyrics: LyricsStore
     @State private var downloads: DownloadStore
-    @State private var theme: ThemeStore
-    @State private var coordinator: AppCoordinator
-    @State private var liveActivity = LiveActivityManager()
+    @State private var theme = ThemeStore()
+    @State private var coordinator = AppCoordinator()
 
     init() {
         let lang = Locale.current.language.languageCode?.identifier ?? "en"
@@ -20,11 +19,6 @@ struct NeiroiOSApp: App {
         let playerEngine = PlayerEngine(ytm: client)
         let lyricsStore = LyricsStore(ytm: client)
         let downloadStore = DownloadStore(ytm: client)
-        let themeStore = ThemeStore()
-        let appCoordinator = AppCoordinator()
-        let activityManager = LiveActivityManager()
-
-        NeiroRuntimeBridge.shared.bind(ytm: client, player: playerEngine, coordinator: appCoordinator)
 
         playerEngine.bindLocalDownloads { [weak downloadStore] videoID in
             downloadStore?.localStream(for: videoID)
@@ -62,28 +56,11 @@ struct NeiroiOSApp: App {
             }
         )
 
-        playerEngine.bindLiveActivitySync { [weak lyricsStore, weak themeStore, weak activityManager] song, isPlaying, position, duration, _ in
-            guard let activityManager else { return }
-            let pair = isPlaying ? lyricsStore?.activeLyricPair(at: position) : nil
-            activityManager.sync(
-                song: song,
-                isPlaying: isPlaying,
-                position: position,
-                duration: duration,
-                liveLyric: pair?.primary,
-                translation: pair?.translation,
-                accent: themeStore?.accentUIColor ?? .systemRed
-            )
-        }
-
         _ytm = State(initialValue: client)
         _account = State(initialValue: accountStore)
         _player = State(initialValue: playerEngine)
         _lyrics = State(initialValue: lyricsStore)
         _downloads = State(initialValue: downloadStore)
-        _theme = State(initialValue: themeStore)
-        _coordinator = State(initialValue: appCoordinator)
-        _liveActivity = State(initialValue: activityManager)
     }
 
     var body: some Scene {
@@ -106,14 +83,6 @@ struct NeiroiOSApp: App {
                 }
                 .onChange(of: player.upNext?.videoID) {
                     lyrics.preloadUpNext(player.upNext)
-                }
-                .onChange(of: theme.preset) {
-                    player.syncNowPlaying()
-                }
-                .onOpenURL { url in
-                    Task {
-                        await NeiroLinkHandler.handle(url: url, ytm: ytm, player: player, coordinator: coordinator)
-                    }
                 }
         }
     }

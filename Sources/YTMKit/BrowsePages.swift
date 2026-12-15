@@ -69,8 +69,65 @@ extension Pages {
     /// Explore and the pages its buttons open: shelves under an optional heading.
     static func browse(_ v: JSON) -> BrowsePage {
         let tab = v["contents"]["singleColumnBrowseResultsRenderer"]["tabs"][0]["tabRenderer"]
-        return BrowsePage(title: text(v["header"]["musicHeaderRenderer"]["title"]),
-                          shelves: shelves(tab["content"]["sectionListRenderer"]["contents"]))
+        let sectionList = tab["content"]["sectionListRenderer"]
+        return BrowsePage(
+            title: text(v["header"]["musicHeaderRenderer"]["title"]),
+            shelves: shelves(sectionList["contents"]),
+            countries: chartCountries(v, sectionList: sectionList)
+        )
+    }
+
+    /// Parses selectable region options on `FEmusic_charts` from the sort/filter menu + entity mutations.
+    private static func chartCountries(_ v: JSON, sectionList: JSON) -> [ChartCountry] {
+        var choices: [String: (code: String, isSelected: Bool)] = [:]
+        for mutation in v["frameworkUpdates"]["entityBatchUpdate"]["mutations"].array {
+            guard let key = mutation["entityKey"].string else { continue }
+            let choice = mutation["payload"]["musicFormBooleanChoice"]
+            if let token = choice["opaqueToken"].string, !token.isEmpty {
+                choices[key] = (token, choice["selected"].bool == true)
+            }
+        }
+
+        let headerItems = sectionList["header"]["musicSideAlignedItemRenderer"]["startItems"].array
+            + sectionList["header"]["musicSideAlignedItemRenderer"]["endItems"].array
+        var result: [ChartCountry] = []
+        var seen = Set<String>()
+
+        for item in headerItems {
+            let options = item["musicSortFilterButtonRenderer"]["menu"]["musicMultiSelectMenuRenderer"]["options"].array
+            for option in options {
+                let r = option["musicMultiSelectMenuItemRenderer"]
+                guard let name = text(r["title"]), !name.isEmpty else { continue }
+                let entityKey = r["formItemEntityKey"].string
+                let choice = entityKey.flatMap { choices[$0] }
+                let commandCode = r["selectedCommand"]["commandExecutorCommand"]["commands"].array.lazy
+                    .compactMap { $0["browseSectionListReloadEndpoint"]["continuation"]["reloadContinuationData"]["continuation"].string }
+                    .first
+                let code = choice?.code ?? r["selectedCommand"]["browseEndpoint"]["formData"]["selectedValues"][0].string
+                if let code, !code.isEmpty, seen.insert(code).inserted {
+                    result.append(ChartCountry(code: code, name: name, isSelected: choice?.isSelected == true))
+                }
+                _ = commandCode
+            }
+
+            let entries = item["dropdownRenderer"]["entries"].array
+            for entry in entries {
+                let d = entry["dropdownItemRenderer"]
+                guard let name = text(d["label"]), !name.isEmpty else { continue }
+                if let code = d["onSelectCommand"]["browseEndpoint"]["formData"]["selectedValues"][0].string,
+                   !code.isEmpty,
+                   seen.insert(code).inserted {
+                    result.append(ChartCountry(code: code, name: name, isSelected: d["isSelected"].bool == true))
+                }
+            }
+        }
+
+        // Keep Global ("ZZ") first when available so it's immediately reachable.
+        if let globalIdx = result.firstIndex(where: { $0.code == "ZZ" }), globalIdx > 0 {
+            let global = result.remove(at: globalIdx)
+            result.insert(global, at: 0)
+        }
+        return result
     }
 
     /// An artist's page: an immersive header (a wide banner), or a visual one on smaller artists

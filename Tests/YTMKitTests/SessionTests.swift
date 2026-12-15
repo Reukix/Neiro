@@ -266,6 +266,59 @@ final class Changes: @unchecked Sendable {
         #expect(page.shelves.allSatisfy { $0.items.count == 4 })
     }
 
+    @Test func chartsCountryMenu() throws {
+        let raw = """
+        {
+          "header": { "musicHeaderRenderer": { "title": { "runs": [{ "text": "Charts" }] } } },
+          "contents": {
+            "singleColumnBrowseResultsRenderer": {
+              "tabs": [{
+                "tabRenderer": {
+                  "content": {
+                    "sectionListRenderer": {
+                      "header": {
+                        "musicSideAlignedItemRenderer": {
+                          "startItems": [{
+                            "musicSortFilterButtonRenderer": {
+                              "menu": {
+                                "musicMultiSelectMenuRenderer": {
+                                  "options": [
+                                    { "musicMultiSelectMenuItemRenderer": { "title": { "runs": [{ "text": "United States" }] }, "formItemEntityKey": "key_us" } },
+                                    { "musicMultiSelectMenuItemRenderer": { "title": { "runs": [{ "text": "Global" }] }, "formItemEntityKey": "key_zz" } },
+                                    { "musicMultiSelectMenuItemRenderer": { "title": { "runs": [{ "text": "Japan" }] }, "formItemEntityKey": "key_jp" } }
+                                  ]
+                                }
+                              }
+                            }
+                          }]
+                        }
+                      },
+                      "contents": []
+                    }
+                  }
+                }
+              }]
+            }
+          },
+          "frameworkUpdates": {
+            "entityBatchUpdate": {
+              "mutations": [
+                { "entityKey": "key_us", "payload": { "musicFormBooleanChoice": { "opaqueToken": "US", "selected": false } } },
+                { "entityKey": "key_zz", "payload": { "musicFormBooleanChoice": { "opaqueToken": "ZZ", "selected": true } } },
+                { "entityKey": "key_jp", "payload": { "musicFormBooleanChoice": { "opaqueToken": "JP", "selected": false } } }
+              ]
+            }
+          }
+        }
+        """
+        let json = try JSON(data: Data(raw.utf8))
+        let page = Pages.browse(json)
+        #expect(page.title == "Charts")
+        #expect(page.countries.map(\.code) == ["ZZ", "US", "JP"])
+        #expect(page.countries.first?.isSelected == true)
+        #expect(page.countries.first?.name == "Global")
+    }
+
     @Test func radio() throws {
         let tracks = Pages.radio(try fixture("radio"))
         #expect(tracks.count == 4)

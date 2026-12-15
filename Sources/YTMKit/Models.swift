@@ -220,11 +220,33 @@ public struct PlaylistSort: Sendable, Hashable {
     let edit: [String: JSON]
 }
 
+/// A selectable region on YouTube Music's Charts page (`"ZZ"` = Global, `"US"` = United States, …).
+public struct ChartCountry: Sendable, Hashable, Identifiable {
+    public var id: String { code }
+    public let code: String
+    public let name: String
+    public let isSelected: Bool
+
+    public init(code: String, name: String, isSelected: Bool = false) {
+        self.code = code
+        self.name = name
+        self.isSelected = isSelected
+    }
+}
+
 /// A page of shelves: Explore, New releases, Charts, Moods & genres, one mood or genre.
 public struct BrowsePage: Sendable, Hashable {
     /// Nil on Explore, which has no heading of its own.
     public let title: String?
     public let shelves: [Shelf]
+    /// Available chart regions on `FEmusic_charts` (empty on non-chart browse pages).
+    public let countries: [ChartCountry]
+
+    public init(title: String?, shelves: [Shelf], countries: [ChartCountry] = []) {
+        self.title = title
+        self.shelves = shelves
+        self.countries = countries
+    }
 }
 
 /// An artist's page: their name and pictures, then their shelves (Top songs first, then albums,

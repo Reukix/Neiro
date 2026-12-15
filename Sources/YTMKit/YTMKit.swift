@@ -94,10 +94,15 @@ public actor YTMClient {
     }
 
     /// Explore (`FEmusic_explore`) or a page its buttons open (New releases, Charts, Moods &
-    /// genres, one mood or genre: a `BrowseButton`'s id and params).
-    public func browse(_ browseID: String, params: String? = nil) async throws -> BrowsePage {
+    /// genres, one mood or genre: a `BrowseButton`'s id and params). Pass `country` (e.g. `"ZZ"`
+    /// for Global) on `FEmusic_charts` to select a chart region.
+    public func browse(_ browseID: String, params: String? = nil, country: String? = nil) async throws -> BrowsePage {
         var body: [String: JSON] = ["browseId": .string(browseID)]
-        if let params { body["params"] = .string(params) }
+        if let country {
+            body["formData"] = .object(["selectedValues": .array([.string(country)])])
+        } else if let params {
+            body["params"] = .string(params)
+        }
         return Pages.browse(try await call("browse", body))
     }
 

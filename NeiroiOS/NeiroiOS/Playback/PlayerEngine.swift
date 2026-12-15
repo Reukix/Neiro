@@ -163,7 +163,6 @@ final class PlayerEngine {
     @ObservationIgnored private var liveLyricProvider: ((TimeInterval) -> String?)?
     @ObservationIgnored private var onTrackChanged: ((QueueItem?, QueueItem?, TimeInterval?) -> Void)?
     @ObservationIgnored private var localStreamProvider: ((String) -> ResolvedStream?)?
-    @ObservationIgnored private var onNowPlayingSync: ((QueueItem?, Bool, TimeInterval, TimeInterval, String?) -> Void)?
     @ObservationIgnored private var lastPublishedLyric: String?
 
     init(ytm: YTMClient) {
@@ -249,11 +248,6 @@ final class PlayerEngine {
 
     func bindLocalDownloads(_ provider: @escaping (String) -> ResolvedStream?) {
         localStreamProvider = provider
-    }
-
-    func bindLiveActivitySync(_ handler: @escaping (QueueItem?, Bool, TimeInterval, TimeInterval, String?) -> Void) {
-        onNowPlayingSync = handler
-        syncNowPlaying()
     }
 
     func setEQBand(_ index: Int, gainDB: Double) {
@@ -1001,7 +995,6 @@ final class PlayerEngine {
             isLiked: isLikedProvider(),
             artistOverride: liveLyric
         )
-        onNowPlayingSync?(current, isPlaying, position, duration, liveLyric)
     }
 
     // MARK: - Persistence

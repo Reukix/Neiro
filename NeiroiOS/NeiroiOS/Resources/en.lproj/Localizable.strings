@@ -38,12 +38,9 @@
 "Offline" = "Offline";
 "Offline Downloads" = "Offline Downloads";
 "Clear Artwork Cache" = "Clear Artwork Cache";
-"Storage & Links" = "Storage & Links";
-"Open YouTube / YTM Link" = "Open YouTube / YTM Link";
-"Open in Neiro" = "Open in Neiro";
-"YouTube Link Detected" = "YouTube Link Detected";
-"Unrecognized YouTube link." = "Unrecognized YouTube link.";
-"Couldn't Open Link" = "Couldn't Open Link";
+"Storage" = "Storage";
+"Global" = "Global";
+"Chart Region" = "Chart Region";
 "Audio Effects" = "Audio Effects";
 "Equalizer" = "Equalizer";
 "Equalizer & Speed" = "Equalizer & Speed";
@@ -76,4 +73,3 @@
 "Filter downloads" = "Filter downloads";
 "More Options" = "More Options";
 "Save" = "Save";
-"Open" = "Open";
