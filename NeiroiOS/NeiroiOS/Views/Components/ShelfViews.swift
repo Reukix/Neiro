@@ -1,10 +1,12 @@
 import SwiftUI
 import YTMKit
 
-/// Renders a `YTMKit.Shelf` using native iOS layout patterns: horizontal card carousels for albums/
-/// playlists/artists, paged 4-row quick-picks grids for song shelves, and colored pills for mood buttons.
+/// Renders a `YTMKit.Shelf` using iPhone-native layouts: full-width feature cards for Explore's top
+/// destinations (New Releases / Charts / Moods & Genres), 2-column grids for category buttons, ranked
+/// full-width rows on detail pages, and responsive carousels on Home/Explore feeds.
 struct ShelfSectionView: View {
     let shelf: Shelf
+    var isDetailPage = false
     let onNavigate: (NavigationRoute) -> Void
 
     @Environment(PlayerEngine.self) private var player
@@ -33,13 +35,31 @@ struct ShelfSectionView: View {
             }
 
             if isAllButtons {
-                moodButtonsCarousel
+                if isExploreHeroButtons {
+                    exploreHeroButtonsRow
+                } else {
+                    moodButtonsGrid
+                }
             } else if isAllTracks {
-                quickPicksList
+                if isDetailPage {
+                    fullWidthTrackList
+                } else {
+                    quickPicksList
+                }
+            } else if isDetailPage && isAllCards && shelf.items.count >= 4 {
+                twoColumnCardGrid
             } else {
                 cardCarousel
             }
         }
+    }
+
+    private var buttons: [BrowseButton] {
+        shelf.items.compactMap { if case .button(let b) = $0 { b } else { nil } }
+    }
+
+    private var tracks: [Track] {
+        shelf.items.compactMap { if case .track(let t) = $0 { t } else { nil } }
     }
 
     private var isAllTracks: Bool {
@@ -54,8 +74,120 @@ struct ShelfSectionView: View {
         }
     }
 
-    private var tracks: [Track] {
-        shelf.items.compactMap { if case .track(let t) = $0 { t } else { nil } }
+    private var isAllCards: Bool {
+        !shelf.items.isEmpty && shelf.items.allSatisfy {
+            switch $0 {
+            case .album, .playlist, .artist: true
+            case .track, .button: false
+            }
+        }
+    }
+
+    /// Explore's top 3 shortcut destinations (New releases, Charts, Moods & genres).
+    private var isExploreHeroButtons: Bool {
+        buttons.count <= 4 && (shelf.title?.isEmpty ?? true || buttons.contains { $0.icon != nil })
+    }
+
+    private var exploreHeroButtonsRow: some View {
+        HStack(spacing: 10) {
+            ForEach(Array(buttons.enumerated()), id: \.offset) { idx, button in
+                let tint = heroButtonTint(for: button, index: idx)
+                Button {
+                    onNavigate(.browse(browseID: button.browseID, params: button.params, title: button.title))
+                } label: {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Image(systemName: heroIconName(for: button, index: idx))
+                            .font(.title3.weight(.semibold))
+                            .foregroundStyle(tint)
+                            .frame(width: 34, height: 34)
+                            .background(tint.opacity(0.16), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+                        Text(button.title)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+                    .background(
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    colors: [tint.opacity(0.14), Color.secondary.opacity(0.08)],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .strokeBorder(tint.opacity(0.22), lineWidth: 0.75)
+                    )
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 16)
+    }
+
+    private var moodButtonsGrid: some View {
+        let visible = (!isDetailPage && shelf.seeAll != nil && buttons.count > 8)
+            ? Array(buttons.prefix(8))
+            : buttons
+        let columns = [
+            GridItem(.flexible(), spacing: 10),
+            GridItem(.flexible(), spacing: 10),
+        ]
+        return LazyVGrid(columns: columns, spacing: 10) {
+            ForEach(Array(visible.enumerated()), id: \.offset) { _, button in
+                let color = accentColor(for: button.color)
+                Button {
+                    onNavigate(.browse(browseID: button.browseID, params: button.params, title: button.title))
+                } label: {
+                    HStack(spacing: 10) {
+                        Capsule()
+                            .fill(color)
+                            .frame(width: 4.5, height: 26)
+                        Text(button.title)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                        Spacer(minLength: 2)
+                        Image(systemName: "chevron.right")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .padding(.horizontal, 12)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 52)
+                    .background(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(color.opacity(0.08))
+                    )
+                    .background(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(.secondary.opacity(0.08))
+                    )
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 16)
+    }
+
+    private var fullWidthTrackList: some View {
+        LazyVStack(spacing: 10) {
+            ForEach(Array(tracks.enumerated()), id: \.offset) { idx, track in
+                TrackRowView(
+                    track: track,
+                    onPlay: { player.play(tracks, startingAt: idx) },
+                    onNavigate: onNavigate
+                )
+                .padding(.horizontal, 16)
+            }
+        }
     }
 
     private var quickPicksList: some View {
@@ -75,7 +207,7 @@ struct ShelfSectionView: View {
                             )
                         }
                     }
-                    .frame(width: 310)
+                    .frame(width: 316)
                 }
             }
             .padding(.horizontal, 16)
@@ -83,34 +215,17 @@ struct ShelfSectionView: View {
         .scrollTargetBehavior(.viewAligned)
     }
 
-    private var moodButtonsCarousel: some View {
-        let buttons = shelf.items.compactMap { if case .button(let b) = $0 { b } else { nil } }
-        let rows = [GridItem(.fixed(44), spacing: 10), GridItem(.fixed(44), spacing: 10), GridItem(.fixed(44), spacing: 10)]
-        return ScrollView(.horizontal, showsIndicators: false) {
-            LazyHGrid(rows: rows, spacing: 10) {
-                ForEach(Array(buttons.enumerated()), id: \.offset) { _, button in
-                    Button {
-                        onNavigate(.browse(browseID: button.browseID, params: button.params, title: button.title))
-                    } label: {
-                        HStack(spacing: 10) {
-                            RoundedRectangle(cornerRadius: 2)
-                                .fill(accentColor(for: button.color))
-                                .frame(width: 4, height: 22)
-                            Text(button.title)
-                                .font(.subheadline.weight(.medium))
-                                .foregroundStyle(.primary)
-                                .lineLimit(1)
-                            Spacer(minLength: 4)
-                        }
-                        .padding(.horizontal, 10)
-                        .frame(width: 156, height: 44)
-                        .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
-                }
+    private var twoColumnCardGrid: some View {
+        let columns = [
+            GridItem(.flexible(), spacing: 14),
+            GridItem(.flexible(), spacing: 14),
+        ]
+        return LazyVGrid(columns: columns, spacing: 18) {
+            ForEach(Array(shelf.items.enumerated()), id: \.offset) { _, item in
+                ShelfCardView(item: item, fluidWidth: true, onNavigate: onNavigate)
             }
-            .padding(.horizontal, 16)
         }
+        .padding(.horizontal, 16)
     }
 
     private var cardCarousel: some View {
@@ -131,10 +246,34 @@ struct ShelfSectionView: View {
         let b = Double(argb & 0xFF) / 255.0
         return Color(red: r, green: g, blue: b)
     }
+
+    private func heroIconName(for button: BrowseButton, index: Int) -> String {
+        switch button.icon {
+        case "MUSIC_NEW_RELEASE": return "sparkles"
+        case "TRENDING_UP": return "chart.line.uptrend.xyaxis"
+        case "MOOD": return "face.smiling"
+        case "PODCASTS": return "mic.fill"
+        default:
+            let fallback = ["sparkles", "chart.line.uptrend.xyaxis", "face.smiling", "music.note.list"]
+            return fallback[index % fallback.count]
+        }
+    }
+
+    private func heroButtonTint(for button: BrowseButton, index: Int) -> Color {
+        switch button.icon {
+        case "MUSIC_NEW_RELEASE": return theme.accent
+        case "TRENDING_UP": return Color(red: 0.16, green: 0.56, blue: 1.0)
+        case "MOOD": return Color(red: 0.72, green: 0.36, blue: 0.96)
+        default:
+            let palette: [Color] = [theme.accent, Color(red: 0.16, green: 0.56, blue: 1.0), Color(red: 0.72, green: 0.36, blue: 0.96)]
+            return palette[index % palette.count]
+        }
+    }
 }
 
 struct ShelfCardView: View {
     let item: ShelfItem
+    var fluidWidth = false
     let onNavigate: (NavigationRoute) -> Void
 
     @Environment(PlayerEngine.self) private var player
@@ -144,7 +283,7 @@ struct ShelfCardView: View {
         switch item {
         case .album(let album):
             cardButton(
-                url: QueueItem.highResArtworkURL(from: album.thumbnails.last?.url),
+                url: album.thumbnails.last?.url ?? album.thumbnails.first?.url,
                 title: album.title,
                 subtitle: album.subtitle,
                 isCircular: false
@@ -153,7 +292,7 @@ struct ShelfCardView: View {
             }
         case .playlist(let playlist):
             cardButton(
-                url: QueueItem.highResArtworkURL(from: playlist.thumbnails.last?.url),
+                url: playlist.thumbnails.last?.url ?? playlist.thumbnails.first?.url,
                 title: playlist.title,
                 subtitle: playlist.subtitle,
                 isCircular: false
@@ -162,7 +301,7 @@ struct ShelfCardView: View {
             }
         case .artist(let artist):
             cardButton(
-                url: QueueItem.highResArtworkURL(from: artist.thumbnails.last?.url),
+                url: artist.thumbnails.last?.url ?? artist.thumbnails.first?.url,
                 title: artist.name,
                 subtitle: artist.subtitle,
                 isCircular: true
@@ -171,7 +310,7 @@ struct ShelfCardView: View {
             }
         case .track(let track):
             cardButton(
-                url: QueueItem.highResArtworkURL(from: track.thumbnails.last?.url),
+                url: track.thumbnails.last?.url ?? track.thumbnails.first?.url,
                 title: track.title,
                 subtitle: track.artists.map(\.name).joined(separator: ", "),
                 isCircular: false
@@ -192,7 +331,8 @@ struct ShelfCardView: View {
                         .lineLimit(2)
                         .multilineTextAlignment(.center)
                 }
-                .frame(width: 148, height: 148)
+                .frame(maxWidth: fluidWidth ? .infinity : 148)
+                .aspectRatio(1, contentMode: .fit)
                 .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
             .buttonStyle(.plain)
@@ -202,8 +342,13 @@ struct ShelfCardView: View {
     private func cardButton(url: URL?, title: String, subtitle: String, isCircular: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(alignment: isCircular ? .center : .leading, spacing: 6) {
-                ArtworkView(url: url, cornerRadius: 10, isCircular: isCircular)
-                    .frame(width: 148, height: 148)
+                if fluidWidth {
+                    ArtworkView(url: url, cornerRadius: 10, isCircular: isCircular, pixelSize: 544)
+                        .aspectRatio(1, contentMode: .fit)
+                } else {
+                    ArtworkView(url: url, cornerRadius: 10, isCircular: isCircular, pixelSize: 544)
+                        .frame(width: 148, height: 148)
+                }
                 Text(title)
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.primary)
@@ -216,7 +361,7 @@ struct ShelfCardView: View {
                         .lineLimit(1)
                 }
             }
-            .frame(width: 148, alignment: isCircular ? .center : .leading)
+            .frame(maxWidth: fluidWidth ? .infinity : 148, alignment: isCircular ? .center : .leading)
         }
         .buttonStyle(.plain)
     }

@@ -1,6 +1,8 @@
 import SwiftUI
 import YTMKit
 
+/// Artist detail page with a Telegram-style circular portrait that merges organically into the
+/// Dynamic Island on scroll up.
 struct ArtistDetailView: View {
     let ytm: YTMClient
     let browseID: String
@@ -14,65 +16,111 @@ struct ArtistDetailView: View {
     @State private var isSubscribed = false
     @State private var isLoading = true
     @State private var errorMessage: String?
+    @State private var scrollOffset: CGFloat = 0
+    @State private var navTopInset: CGFloat = 104
+
+    private let portraitSize: CGFloat = 164
+    private let portraitTopGap: CGFloat = 6
+
+    private var mergeProgress: CGFloat {
+        let travel = max(navTopInset + portraitTopGap + portraitSize / 2 - 29.5, 80)
+        return min(max(scrollOffset / travel, 0), 1)
+    }
 
     var body: some View {
-        Group {
-            if isLoading && page == nil {
-                ProgressView()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if let errorMessage, page == nil {
-                ContentUnavailableView {
-                    Label("Couldn't Load Artist", systemImage: "wifi.exclamationmark")
-                } description: {
-                    Text(errorMessage)
-                } actions: {
-                    Button("Retry") { Task { await load() } }
-                        .buttonStyle(.borderedProminent)
-                }
-            } else if let page {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 22) {
-                        artistHeader(page)
+        ZStack(alignment: .top) {
+            contentView
 
-                        ForEach(page.shelves) { shelf in
-                            ShelfSectionView(shelf: shelf, onNavigate: onNavigate)
-                        }
-
-                        if let bio = page.bio, !bio.isEmpty {
-                            VStack(alignment: .leading, spacing: 8) {
-                                Text("About")
-                                    .font(.title3.bold())
-                                Text(bio)
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
-                                if let views = page.views {
-                                    Text(views)
-                                        .font(.caption)
-                                        .foregroundStyle(.tertiary)
-                                }
-                            }
-                            .padding(.horizontal, 16)
-                        }
-                    }
-                    .padding(.bottom, player.current != nil ? 92 : 24)
-                }
+            if let page {
+                DynamicIslandMergeOverlay(
+                    artworkURL: page.portrait.last?.url ?? page.banner.last?.url,
+                    baseSize: portraitSize,
+                    baseCornerRadius: page.isChannel ? 18 : portraitSize / 2,
+                    isCircular: !page.isChannel,
+                    scrollOffset: scrollOffset,
+                    navTopInset: navTopInset,
+                    topGap: portraitTopGap
+                )
             }
         }
-        .navigationTitle(page?.name ?? initialName ?? "")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(mergeProgress > 0.85 ? .automatic : .hidden, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Text(page?.name ?? initialName ?? "")
+                    .font(.headline)
+                    .lineLimit(1)
+                    .opacity(Double(min(max((mergeProgress - 0.78) / 0.22, 0), 1)))
+            }
+        }
         .task {
             await load()
         }
     }
 
+    @ViewBuilder
+    private var contentView: some View {
+        if isLoading && page == nil {
+            ProgressView()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if let errorMessage, page == nil {
+            ContentUnavailableView {
+                Label("Couldn't Load Artist", systemImage: "wifi.exclamationmark")
+            } description: {
+                Text(errorMessage)
+            } actions: {
+                Button("Retry") { Task { await load() } }
+                    .buttonStyle(.borderedProminent)
+            }
+        } else if let page {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 22) {
+                    artistHeader(page)
+
+                    ForEach(page.shelves) { shelf in
+                        ShelfSectionView(shelf: shelf, onNavigate: onNavigate)
+                    }
+
+                    if let bio = page.bio, !bio.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("About")
+                                .font(.title3.bold())
+                            Text(bio)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                            if let views = page.views {
+                                Text(views)
+                                    .font(.caption)
+                                    .foregroundStyle(.tertiary)
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                    }
+                }
+                .padding(.bottom, player.current != nil ? 96 : 28)
+            }
+            .onScrollGeometryChange(for: ArtistScrollMetrics.self) { geo in
+                ArtistScrollMetrics(
+                    offset: geo.contentOffset.y + geo.contentInsets.top,
+                    topInset: geo.contentInsets.top
+                )
+            } action: { _, metrics in
+                scrollOffset = metrics.offset
+                if metrics.topInset > 0 {
+                    navTopInset = metrics.topInset
+                }
+            }
+            .refreshable {
+                await load()
+            }
+        }
+    }
+
     private func artistHeader(_ page: ArtistPage) -> some View {
         VStack(spacing: 14) {
-            ArtworkView(
-                url: QueueItem.highResArtworkURL(from: page.portrait.last?.url ?? page.banner.last?.url),
-                isCircular: !page.isChannel
-            )
-            .frame(width: 150, height: 150)
-            .shadow(color: .black.opacity(0.22), radius: 14, y: 6)
+            // Space occupied by the floating `DynamicIslandMergeOverlay` portrait at rest.
+            Color.clear
+                .frame(height: portraitTopGap + portraitSize)
 
             VStack(spacing: 4) {
                 Text(page.name)
@@ -126,7 +174,6 @@ struct ArtistDetailView: View {
             .padding(.horizontal, 16)
         }
         .frame(maxWidth: .infinity)
-        .padding(.top, 12)
     }
 
     private func load() async {
@@ -141,4 +188,9 @@ struct ArtistDetailView: View {
         }
         isLoading = false
     }
+}
+
+private struct ArtistScrollMetrics: Equatable {
+    let offset: CGFloat
+    let topInset: CGFloat
 }

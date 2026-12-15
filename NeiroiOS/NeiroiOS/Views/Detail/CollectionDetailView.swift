@@ -1,7 +1,8 @@
 import SwiftUI
 import YTMKit
 
-/// Album or playlist detail view with hero artwork, Play/Shuffle actions, pagination, and track rows.
+/// Album or playlist detail view with a Telegram-style Dynamic Island merging cover header,
+/// Play/Shuffle actions, pagination, and track rows.
 struct CollectionDetailView: View {
     let ytm: YTMClient
     let browseID: String
@@ -17,78 +18,120 @@ struct CollectionDetailView: View {
     @State private var isLoading = true
     @State private var isLoadingMore = false
     @State private var errorMessage: String?
+    @State private var scrollOffset: CGFloat = 0
+    @State private var navTopInset: CGFloat = 104
+
+    private let artworkSize: CGFloat = 204
+    private let artworkTopGap: CGFloat = 6
+
+    private var mergeProgress: CGFloat {
+        let travel = max(navTopInset + artworkTopGap + artworkSize / 2 - 29.5, 80)
+        return min(max(scrollOffset / travel, 0), 1)
+    }
 
     var body: some View {
-        Group {
-            if isLoading && page == nil {
-                ProgressView()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if let errorMessage, page == nil {
-                ContentUnavailableView {
-                    Label("Couldn't Load", systemImage: "wifi.exclamationmark")
-                } description: {
-                    Text(errorMessage)
-                } actions: {
-                    Button("Retry") { Task { await load() } }
-                        .buttonStyle(.borderedProminent)
-                }
-            } else if let page {
-                List {
-                    Section {
-                        headerView(for: page)
-                            .listRowBackground(Color.clear)
-                            .listRowSeparator(.hidden)
-                            .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 12, trailing: 16))
-                    }
+        ZStack(alignment: .top) {
+            contentView
 
-                    Section {
-                        ForEach(Array(tracks.enumerated()), id: \.offset) { idx, track in
-                            TrackRowView(
-                                track: track,
-                                index: page.isAlbum ? idx : nil,
-                                onPlay: { player.play(tracks, startingAt: idx) },
-                                onNavigate: onNavigate
-                            )
-                            .swipeActions(edge: .trailing) {
-                                if page.isEditable {
-                                    Button(role: .destructive) {
-                                        Task { await removeTrack(track) }
-                                    } label: {
-                                        Label("Remove", systemImage: "trash")
-                                    }
-                                }
-                            }
-                        }
-
-                        if continuation != nil {
-                            HStack {
-                                Spacer()
-                                ProgressView().task { await loadMore() }
-                                Spacer()
-                            }
-                            .listRowSeparator(.hidden)
-                        }
-                    }
-                }
-                .listStyle(.plain)
-                .contentMargins(.bottom, player.current != nil ? 80 : 0, for: .scrollContent)
-                .refreshable {
-                    await load()
-                }
+            if let page {
+                DynamicIslandMergeOverlay(
+                    artworkURL: page.thumbnails.last?.url ?? page.thumbnails.first?.url,
+                    baseSize: artworkSize,
+                    baseCornerRadius: 16,
+                    isCircular: false,
+                    scrollOffset: scrollOffset,
+                    navTopInset: navTopInset,
+                    topGap: artworkTopGap
+                )
             }
         }
-        .navigationTitle(page?.title ?? initialTitle ?? "")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(mergeProgress > 0.85 ? .automatic : .hidden, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Text(page?.title ?? initialTitle ?? "")
+                    .font(.headline)
+                    .lineLimit(1)
+                    .opacity(Double(min(max((mergeProgress - 0.78) / 0.22, 0), 1)))
+            }
+        }
         .task {
             await load()
         }
     }
 
-    private func headerView(for page: CollectionPage) -> some View {
+    @ViewBuilder
+    private var contentView: some View {
+        if isLoading && page == nil {
+            ProgressView()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if let errorMessage, page == nil {
+            ContentUnavailableView {
+                Label("Couldn't Load", systemImage: "wifi.exclamationmark")
+            } description: {
+                Text(errorMessage)
+            } actions: {
+                Button("Retry") { Task { await load() } }
+                    .buttonStyle(.borderedProminent)
+            }
+        } else if let page {
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    headerMetadata(for: page)
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 18)
+
+                    ForEach(Array(tracks.enumerated()), id: \.offset) { idx, track in
+                        VStack(spacing: 0) {
+                            TrackRowView(
+                                track: track,
+                                index: page.isAlbum ? idx : nil,
+                                onPlay: { player.play(tracks, startingAt: idx) },
+                                onNavigate: onNavigate,
+                                onRemoveFromPlaylist: page.isEditable ? {
+                                    Task { await removeTrack(track) }
+                                } : nil
+                            )
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 8)
+
+                            if idx + 1 < tracks.count {
+                                Divider()
+                                    .padding(.leading, page.isAlbum ? 52 : 76)
+                            }
+                        }
+                    }
+
+                    if continuation != nil {
+                        ProgressView()
+                            .padding(.vertical, 20)
+                            .task { await loadMore() }
+                    }
+                }
+                .padding(.bottom, player.current != nil ? 96 : 28)
+            }
+            .onScrollGeometryChange(for: ScrollMetrics.self) { geo in
+                ScrollMetrics(
+                    offset: geo.contentOffset.y + geo.contentInsets.top,
+                    topInset: geo.contentInsets.top
+                )
+            } action: { _, metrics in
+                scrollOffset = metrics.offset
+                if metrics.topInset > 0 {
+                    navTopInset = metrics.topInset
+                }
+            }
+            .refreshable {
+                await load()
+            }
+        }
+    }
+
+    private func headerMetadata(for page: CollectionPage) -> some View {
         VStack(spacing: 14) {
-            ArtworkView(url: QueueItem.highResArtworkURL(from: page.thumbnails.last?.url), cornerRadius: 14)
-                .frame(width: 220, height: 220)
-                .shadow(color: .black.opacity(0.25), radius: 16, y: 8)
+            // Space occupied by the floating `DynamicIslandMergeOverlay` artwork at rest.
+            Color.clear
+                .frame(height: artworkTopGap + artworkSize)
 
             VStack(spacing: 5) {
                 Text(page.title)
@@ -189,4 +232,9 @@ struct CollectionDetailView: View {
             tracks.removeAll { $0.videoID == track.videoID }
         } catch {}
     }
+}
+
+private struct ScrollMetrics: Equatable {
+    let offset: CGFloat
+    let topInset: CGFloat
 }

@@ -7,6 +7,7 @@ struct TrackRowView: View {
     var index: Int?
     let onPlay: () -> Void
     var onNavigate: ((NavigationRoute) -> Void)?
+    var onRemoveFromPlaylist: (() -> Void)?
 
     @Environment(PlayerEngine.self) private var player
     @Environment(AccountStore.self) private var account
@@ -134,6 +135,12 @@ struct TrackRowView: View {
                 coordinator.playlistPickerTrack = track
             } label: {
                 Label("Add to Playlist", systemImage: "text.badge.plus")
+            }
+
+            if let onRemoveFromPlaylist {
+                Button(role: .destructive, action: onRemoveFromPlaylist) {
+                    Label("Remove", systemImage: "trash")
+                }
             }
         }
 

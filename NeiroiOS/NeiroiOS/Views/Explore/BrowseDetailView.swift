@@ -33,7 +33,7 @@ struct BrowseDetailView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 24) {
                         ForEach(page.shelves) { shelf in
-                            ShelfSectionView(shelf: shelf, onNavigate: onNavigate)
+                            ShelfSectionView(shelf: shelf, isDetailPage: true, onNavigate: onNavigate)
                         }
                     }
                     .padding(.top, 8)

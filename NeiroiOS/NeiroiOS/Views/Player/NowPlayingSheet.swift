@@ -113,7 +113,7 @@ struct NowPlayingSheet: View {
     private func artworkView(song: QueueItem) -> some View {
         VStack(spacing: 24) {
             Spacer(minLength: 8)
-            ArtworkView(url: song.artworkURL, cornerRadius: 18)
+            ArtworkView(url: song.artworkURL, cornerRadius: 18, pixelSize: 1080)
                 .aspectRatio(1, contentMode: .fit)
                 .frame(maxWidth: 340)
                 .scaleEffect(player.isPlaying ? 1.0 : 0.92)

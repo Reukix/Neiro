@@ -43,8 +43,7 @@ struct QueueItem: Identifiable, Hashable, Codable, Sendable {
 
     init(_ track: Track) {
         let artistName = track.artists.map(\.name).joined(separator: ", ")
-        let largest = track.thumbnails.last?.url
-        let smallest = track.thumbnails.first?.url ?? largest
+        let bestSource = track.thumbnails.last?.url ?? track.thumbnails.first?.url
         self.init(
             videoID: track.videoID,
             title: track.title,
@@ -53,24 +52,15 @@ struct QueueItem: Identifiable, Hashable, Codable, Sendable {
             album: track.album?.name,
             albumID: track.album?.browseID,
             duration: track.duration,
-            artworkURL: Self.highResArtworkURL(from: largest),
-            smallArtworkURL: smallest,
+            artworkURL: Self.highResArtworkURL(from: bestSource),
+            smallArtworkURL: bestSource?.upgradedArtworkURL(pixels: 360),
             isExplicit: track.isExplicit
         )
     }
 
-    /// Upgrades Google thumbnail sizing parameters (`=w120-h120` → `=w544-h544`) for crisp full-screen art.
+    /// Upgrades Google / YouTube thumbnail URLs to high resolution (1080px) for full-screen & Lock Screen art.
     static func highResArtworkURL(from url: URL?) -> URL? {
-        guard let url else { return nil }
-        let raw = url.absoluteString
-        if raw.contains("lh3.googleusercontent.com"),
-           let eq = raw.lastIndex(of: "=") {
-            let prefix = String(raw[..<eq])
-            if let upgraded = URL(string: "\(prefix)=w544-h544-l90-rj") {
-                return upgraded
-            }
-        }
-        return url
+        url?.upgradedArtworkURL(pixels: 1080)
     }
 }
 
