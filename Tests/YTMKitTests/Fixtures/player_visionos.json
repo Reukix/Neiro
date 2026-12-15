@@ -1,0 +1,165 @@
+{
+ "playabilityStatus": {
+  "status": "OK",
+  "playableInEmbed": true
+ },
+ "streamingData": {
+  "expiresInSeconds": "21540",
+  "adaptiveFormats": [
+   {
+    "itag": 139,
+    "url": "https://rr1---sn-scrubbed.googlevideo.com/videoplayback?expire=1796591652&id=scrubbed&itag=139&source=youtube&mime=audio%2Fmp4&clen=2163159",
+    "mimeType": "audio/mp4; codecs=\"mp4a.40.5\"",
+    "bitrate": 50588,
+    "initRange": {
+     "start": "0",
+     "end": "767"
+    },
+    "indexRange": {
+     "start": "768",
+     "end": "1231"
+    },
+    "lastModified": "1791019960757397",
+    "contentLength": "2163159",
+    "quality": "tiny",
+    "projectionType": "RECTANGULAR",
+    "averageBitrate": 48840,
+    "audioQuality": "AUDIO_QUALITY_LOW",
+    "approxDurationMs": "354319",
+    "audioSampleRate": "22050",
+    "audioChannels": 2,
+    "loudnessDb": 2.12,
+    "trackAbsoluteLoudnessLkfs": -11.88,
+    "qualityOrdinal": "QUALITY_ORDINAL_UNKNOWN"
+   },
+   {
+    "itag": 140,
+    "url": "https://rr1---sn-scrubbed.googlevideo.com/videoplayback?expire=1796591652&id=scrubbed&itag=140&source=youtube&mime=audio%2Fmp4&clen=5736965",
+    "mimeType": "audio/mp4; codecs=\"mp4a.40.2\"",
+    "bitrate": 131199,
+    "initRange": {
+     "start": "0",
+     "end": "758"
+    },
+    "indexRange": {
+     "start": "759",
+     "end": "1222"
+    },
+    "lastModified": "1791019967587821",
+    "contentLength": "5736965",
+    "quality": "tiny",
+    "projectionType": "RECTANGULAR",
+    "averageBitrate": 129532,
+    "highReplication": true,
+    "audioQuality": "AUDIO_QUALITY_MEDIUM",
+    "approxDurationMs": "354319",
+    "audioSampleRate": "44100",
+    "audioChannels": 2,
+    "loudnessDb": 2.12,
+    "trackAbsoluteLoudnessLkfs": -11.88,
+    "qualityOrdinal": "QUALITY_ORDINAL_UNKNOWN"
+   },
+   {
+    "itag": 249,
+    "url": "https://rr1---sn-scrubbed.googlevideo.com/videoplayback?expire=1796591652&id=scrubbed&itag=249&source=youtube&mime=audio%2Fmp4&clen=2302690",
+    "mimeType": "audio/webm; codecs=\"opus\"",
+    "bitrate": 57548,
+    "initRange": {
+     "start": "0",
+     "end": "258"
+    },
+    "indexRange": {
+     "start": "259",
+     "end": "867"
+    },
+    "lastModified": "1791019954537292",
+    "contentLength": "2302690",
+    "quality": "tiny",
+    "projectionType": "RECTANGULAR",
+    "averageBitrate": 51988,
+    "audioQuality": "AUDIO_QUALITY_LOW",
+    "approxDurationMs": "354341",
+    "audioSampleRate": "48000",
+    "audioChannels": 2,
+    "loudnessDb": 2.1099997,
+    "trackAbsoluteLoudnessLkfs": -11.89,
+    "qualityOrdinal": "QUALITY_ORDINAL_UNKNOWN"
+   },
+   {
+    "itag": 250,
+    "url": "https://rr1---sn-scrubbed.googlevideo.com/videoplayback?expire=1796591652&id=scrubbed&itag=250&source=youtube&mime=audio%2Fmp4&clen=3046890",
+    "mimeType": "audio/webm; codecs=\"opus\"",
+    "bitrate": 76463,
+    "initRange": {
+     "start": "0",
+     "end": "258"
+    },
+    "indexRange": {
+     "start": "259",
+     "end": "867"
+    },
+    "lastModified": "1791019952277526",
+    "contentLength": "3046890",
+    "quality": "tiny",
+    "projectionType": "RECTANGULAR",
+    "averageBitrate": 68790,
+    "audioQuality": "AUDIO_QUALITY_LOW",
+    "approxDurationMs": "354341",
+    "audioSampleRate": "48000",
+    "audioChannels": 2,
+    "loudnessDb": 2.1099997,
+    "trackAbsoluteLoudnessLkfs": -11.89,
+    "qualityOrdinal": "QUALITY_ORDINAL_UNKNOWN"
+   },
+   {
+    "itag": 251,
+    "url": "https://rr1---sn-scrubbed.googlevideo.com/videoplayback?expire=1796591652&id=scrubbed&itag=251&source=youtube&mime=audio%2Fmp4&clen=5954015",
+    "mimeType": "audio/webm; codecs=\"opus\"",
+    "bitrate": 148439,
+    "initRange": {
+     "start": "0",
+     "end": "258"
+    },
+    "indexRange": {
+     "start": "259",
+     "end": "867"
+    },
+    "lastModified": "1791019969738627",
+    "contentLength": "5954015",
+    "quality": "tiny",
+    "projectionType": "RECTANGULAR",
+    "averageBitrate": 134424,
+    "audioQuality": "AUDIO_QUALITY_MEDIUM",
+    "approxDurationMs": "354341",
+    "audioSampleRate": "48000",
+    "audioChannels": 2,
+    "loudnessDb": 2.1099997,
+    "trackAbsoluteLoudnessLkfs": -11.89,
+    "qualityOrdinal": "QUALITY_ORDINAL_UNKNOWN"
+   }
+  ],
+  "hlsManifestUrl": "https://manifest.googlevideo.com/api/manifest/hls_variant/expire/1796591652/id/scrubbed/file/index.m3u8",
+  "aspectRatio": 1
+ },
+ "videoDetails": {
+  "videoId": "BSTsnWoslP4",
+  "title": "Bohemian Rhapsody",
+  "lengthSeconds": "354",
+  "channelId": "UCEPMVbUzImPl4p8k4LkGevA",
+  "author": "Queen - Topic"
+ },
+ "playerConfig": {
+  "audioConfig": {
+   "perceptualLoudnessDb": -11.88,
+   "enablePerFormatLoudness": true,
+   "trackAbsoluteLoudnessLkfs": -11.88,
+   "loudnessTargetLkfs": -14,
+   "loudnessNormalizationConfig": {
+    "applyStatefulNormalization": false,
+    "preserveStatefulLoudnessTarget": true,
+    "maxStatefulTimeThresholdSec": 300,
+    "minimumLoudnessTargetLkfs": -31
+   }
+  }
+ }
+}

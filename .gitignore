@@ -1,0 +1,16 @@
+# Build & distribution artifacts
+.build/
+.swiftpm/
+dist/
+DerivedData/
+build/
+
+# Xcode user state
+*.xcuserstate
+xcuserdata/
+*.moved-aside
+
+# macOS Finder
+.DS_Store
+*.swp
+*~

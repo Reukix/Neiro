@@ -1,0 +1,3053 @@
+{
+ "contents": {
+  "twoColumnBrowseResultsRenderer": {
+   "secondaryContents": {
+    "sectionListRenderer": {
+     "contents": [
+      {
+       "musicPlaylistShelfRenderer": {
+        "collapsedItemCount": 10,
+        "contents": [
+         {
+          "musicResponsiveListItemRenderer": {
+           "fixedColumns": [
+            {
+             "musicResponsiveListItemFixedColumnRenderer": {
+              "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_HIGH",
+              "size": "MUSIC_RESPONSIVE_LIST_ITEM_FIXED_COLUMN_SIZE_SMALL",
+              "text": {
+               "accessibility": {
+                "accessibilityData": {
+                 "label": "1 minute, 39 seconds"
+                }
+               },
+               "runs": [
+                {
+                 "text": "1:39"
+                }
+               ]
+              }
+             }
+            }
+           ],
+           "flexColumns": [
+            {
+             "musicResponsiveListItemFlexColumnRenderer": {
+              "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_HIGH",
+              "text": {
+               "runs": [
+                {
+                 "navigationEndpoint": {
+                  "watchEndpoint": {
+                   "playerParams": "SCRUBBED_PARAMS_1",
+                   "playlistId": "PLplaylist0001",
+                   "videoId": "vid00000001",
+                   "watchEndpointMusicSupportedConfigs": {
+                    "watchEndpointMusicConfig": {
+                     "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+                    }
+                   }
+                  }
+                 },
+                 "text": "Song 1"
+                }
+               ]
+              }
+             }
+            },
+            {
+             "musicResponsiveListItemFlexColumnRenderer": {
+              "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_HIGH",
+              "text": {
+               "runs": [
+                {
+                 "navigationEndpoint": {
+                  "browseEndpoint": {
+                   "browseEndpointContextSupportedConfigs": {
+                    "browseEndpointContextMusicConfig": {
+                     "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                    }
+                   },
+                   "browseId": "UCchannel000000000000001"
+                  }
+                 },
+                 "text": "Artist 1"
+                }
+               ]
+              }
+             }
+            },
+            {
+             "musicResponsiveListItemFlexColumnRenderer": {
+              "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_MEDIUM",
+              "text": {
+               "runs": [
+                {
+                 "navigationEndpoint": {
+                  "browseEndpoint": {
+                   "browseEndpointContextSupportedConfigs": {
+                    "browseEndpointContextMusicConfig": {
+                     "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+                    }
+                   },
+                   "browseId": "MPREalbum00000001"
+                  }
+                 },
+                 "text": "Song 1"
+                }
+               ]
+              }
+             }
+            }
+           ],
+           "menu": {
+            "menuRenderer": {
+             "accessibility": {
+              "accessibilityData": {
+               "label": "Action menu"
+              }
+             },
+             "items": [
+              {
+               "menuNavigationItemRenderer": {
+                "icon": {
+                 "iconType": "MIX"
+                },
+                "navigationEndpoint": {
+                 "watchEndpoint": {
+                  "params": "wAEB",
+                  "playlistId": "RDAMVMvid00000001",
+                  "videoId": "vid00000001",
+                  "watchEndpointMusicSupportedConfigs": {
+                   "watchEndpointMusicConfig": {
+                    "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+                   }
+                  }
+                 }
+                },
+                "text": {
+                 "runs": [
+                  {
+                   "text": "Start mix"
+                  }
+                 ]
+                }
+               }
+              },
+              {
+               "menuServiceItemRenderer": {
+                "icon": {
+                 "iconType": "QUEUE_PLAY_NEXT"
+                },
+                "serviceEndpoint": {
+                 "queueAddEndpoint": {
+                  "commands": [
+                   {
+                    "addToToastAction": {
+                     "item": {
+                      "notificationTextRenderer": {
+                       "successResponseText": {
+                        "runs": [
+                         {
+                          "text": "Song will play next"
+                         }
+                        ]
+                       }
+                      }
+                     }
+                    }
+                   }
+                  ],
+                  "queueInsertPosition": "INSERT_AFTER_CURRENT_VIDEO",
+                  "queueTarget": {
+                   "onEmptyQueue": {
+                    "watchEndpoint": {
+                     "videoId": "vid00000001"
+                    }
+                   },
+                   "videoId": "vid00000001"
+                  }
+                 }
+                },
+                "text": {
+                 "runs": [
+                  {
+                   "text": "Play next"
+                  }
+                 ]
+                }
+               }
+              },
+              {
+               "menuServiceItemRenderer": {
+                "icon": {
+                 "iconType": "ADD_TO_REMOTE_QUEUE"
+                },
+                "serviceEndpoint": {
+                 "queueAddEndpoint": {
+                  "commands": [
+                   {
+                    "addToToastAction": {
+                     "item": {
+                      "notificationTextRenderer": {
+                       "successResponseText": {
+                        "runs": [
+                         {
+                          "text": "Song added to queue"
+                         }
+                        ]
+                       }
+                      }
+                     }
+                    }
+                   }
+                  ],
+                  "queueInsertPosition": "INSERT_AT_END",
+                  "queueTarget": {
+                   "onEmptyQueue": {
+                    "watchEndpoint": {
+                     "playerParams": "SCRUBBED_PARAMS_2",
+                     "videoId": "vid00000001"
+                    }
+                   },
+                   "videoId": "vid00000001"
+                  }
+                 }
+                },
+                "text": {
+                 "runs": [
+                  {
+                   "text": "Add to queue"
+                  }
+                 ]
+                }
+               }
+              },
+              {
+               "toggleMenuServiceItemRenderer": {
+                "defaultIcon": {
+                 "iconType": "BOOKMARK_BORDER"
+                },
+                "defaultServiceEndpoint": {
+                 "feedbackEndpoint": {
+                  "feedbackToken": "SCRUBBED_TOKEN_1"
+                 }
+                },
+                "defaultText": {
+                 "runs": [
+                  {
+                   "text": "Save to library"
+                  }
+                 ]
+                },
+                "isToggled": false,
+                "toggledIcon": {
+                 "iconType": "BOOKMARK"
+                },
+                "toggledServiceEndpoint": {
+                 "feedbackEndpoint": {
+                  "feedbackToken": "SCRUBBED_TOKEN_2"
+                 }
+                },
+                "toggledText": {
+                 "runs": [
+                  {
+                   "text": "Remove from library"
+                  }
+                 ]
+                }
+               }
+              },
+              {
+               "menuServiceItemDownloadRenderer": {
+                "serviceEndpoint": {
+                 "offlineVideoEndpoint": {
+                  "onAddCommand": {
+                   "getDownloadActionCommand": {
+                    "params": "CAI%3D",
+                    "videoId": "vid00000001"
+                   }
+                  },
+                  "videoId": "vid00000001"
+                 }
+                }
+               }
+              },
+              {
+               "menuNavigationItemRenderer": {
+                "icon": {
+                 "iconType": "ADD_TO_PLAYLIST"
+                },
+                "navigationEndpoint": {
+                 "addToPlaylistEndpoint": {
+                  "videoId": "vid00000001"
+                 }
+                },
+                "text": {
+                 "runs": [
+                  {
+                   "text": "Save to playlist"
+                  }
+                 ]
+                }
+               }
+              },
+              {
+               "menuServiceItemRenderer": {
+                "icon": {
+                 "iconType": "REMOVE_FROM_PLAYLIST"
+                },
+                "serviceEndpoint": {
+                 "playlistEditEndpoint": {
+                  "actions": [
+                   {
+                    "action": "ACTION_REMOVE_VIDEO",
+                    "removedVideoId": "vid00000001",
+                    "setVideoId": "entry00000000001"
+                   }
+                  ],
+                  "playlistId": "PLplaylist0001"
+                 }
+                },
+                "text": {
+                 "runs": [
+                  {
+                   "text": "Remove from playlist"
+                  }
+                 ]
+                }
+               }
+              },
+              {
+               "menuNavigationItemRenderer": {
+                "icon": {
+                 "iconType": "ALBUM"
+                },
+                "navigationEndpoint": {
+                 "browseEndpoint": {
+                  "browseEndpointContextSupportedConfigs": {
+                   "browseEndpointContextMusicConfig": {
+                    "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+                   }
+                  },
+                  "browseId": "MPREalbum00000001"
+                 }
+                },
+                "text": {
+                 "runs": [
+                  {
+                   "text": "Go to album"
+                  }
+                 ]
+                }
+               }
+              },
+              {
+               "menuNavigationItemRenderer": {
+                "icon": {
+                 "iconType": "ARTIST"
+                },
+                "navigationEndpoint": {
+                 "browseEndpoint": {
+                  "browseEndpointContextSupportedConfigs": {
+                   "browseEndpointContextMusicConfig": {
+                    "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                   }
+                  },
+                  "browseId": "UCchannel000000000000001"
+                 }
+                },
+                "text": {
+                 "runs": [
+                  {
+                   "text": "Go to artist"
+                  }
+                 ]
+                }
+               }
+              },
+              {
+               "menuNavigationItemRenderer": {
+                "icon": {
+                 "iconType": "PEOPLE_GROUP"
+                },
+                "navigationEndpoint": {
+                 "browseEndpoint": {
+                  "browseEndpointContextSupportedConfigs": {
+                   "browseEndpointContextMusicConfig": {
+                    "pageType": "MUSIC_PAGE_TYPE_TRACK_CREDITS"
+                   }
+                  },
+                  "browseId": "MPTCvid00000001"
+                 }
+                },
+                "text": {
+                 "runs": [
+                  {
+                   "text": "View song credits"
+                  }
+                 ]
+                }
+               }
+              },
+              {
+               "menuNavigationItemRenderer": {
+                "icon": {
+                 "iconType": "SHARE"
+                },
+                "navigationEndpoint": {
+                 "shareEntityEndpoint": {
+                  "sharePanelType": "SHARE_PANEL_TYPE_UNIFIED_SHARE_PANEL"
+                 }
+                },
+                "text": {
+                 "runs": [
+                  {
+                   "text": "Share"
+                  }
+                 ]
+                }
+               }
+              },
+              {
+               "toggleMenuServiceItemRenderer": {
+                "defaultIcon": {
+                 "iconType": "KEEP"
+                },
+                "defaultServiceEndpoint": {
+                 "feedbackEndpoint": {
+                  "feedbackToken": "SCRUBBED_TOKEN_3"
+                 }
+                },
+                "defaultText": {
+                 "runs": [
+                  {
+                   "text": "Pin to Listen again"
+                  }
+                 ]
+                },
+                "toggledIcon": {
+                 "iconType": "KEEP_OFF"
+                },
+                "toggledServiceEndpoint": {
+                 "feedbackEndpoint": {
+                  "feedbackToken": "SCRUBBED_TOKEN_4"
+                 }
+                },
+                "toggledText": {
+                 "runs": [
+                  {
+                   "text": "Unpin from Listen again"
+                  }
+                 ]
+                }
+               }
+              }
+             ],
+             "topLevelButtons": [
+              {
+               "likeButtonRenderer": {
+                "likesAllowed": true,
+                "likeStatus": "INDIFFERENT",
+                "serviceEndpoints": [
+                 {
+                  "likeEndpoint": {
+                   "actions": [
+                    {
+                     "musicLibraryStatusUpdateCommand": {
+                      "addToLibraryFeedbackToken": "SCRUBBED_TOKEN_1",
+                      "libraryStatus": "MUSIC_LIBRARY_STATUS_IN_LIBRARY"
+                     }
+                    }
+                   ],
+                   "status": "LIKE",
+                   "target": {
+                    "videoId": "vid00000001"
+                   }
+                  }
+                 },
+                 {
+                  "likeEndpoint": {
+                   "status": "DISLIKE",
+                   "target": {
+                    "videoId": "vid00000001"
+                   }
+                  }
+                 },
+                 {
+                  "likeEndpoint": {
+                   "status": "INDIFFERENT",
+                   "target": {
+                    "videoId": "vid00000001"
+                   }
+                  }
+                 }
+                ],
+                "target": {
+                 "videoId": "vid00000001"
+                }
+               }
+              }
+             ]
+            }
+           },
+           "multiSelectCheckbox": {
+            "checkboxRenderer": {
+             "checkedState": "CHECKBOX_CHECKED_STATE_UNCHECKED",
+             "onSelectionChangeCommand": {
+              "updateMultiSelectStateCommand": {
+               "multiSelectItem": "SCRUBBED_PARAMS_3",
+               "multiSelectParams": "SCRUBBED_PARAMS_4"
+              }
+             }
+            }
+           },
+           "overlay": {
+            "musicItemThumbnailOverlayRenderer": {
+             "content": {
+              "musicPlayButtonRenderer": {
+               "accessibilityPauseData": {
+                "accessibilityData": {
+                 "label": "Pause Song 1 - Artist 1 - 1 minute, 39 seconds"
+                }
+               },
+               "accessibilityPlayData": {
+                "accessibilityData": {
+                 "label": "Play Song 1 - Artist 1 - 1 minute, 39 seconds"
+                }
+               },
+               "activeBackgroundColor": 0,
+               "activeScaleFactor": 1,
+               "backgroundColor": 0,
+               "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_SMALL",
+               "iconColor": 4294967295,
+               "iconLoadingColor": 0,
+               "loadingIndicatorColor": 14745645,
+               "pauseIcon": {
+                "iconType": "PAUSE"
+               },
+               "playIcon": {
+                "iconType": "PLAY_ARROW"
+               },
+               "playingIcon": {
+                "iconType": "VOLUME_UP"
+               },
+               "playNavigationEndpoint": {
+                "watchEndpoint": {
+                 "playerParams": "SCRUBBED_PARAMS_5",
+                 "playlistId": "PLplaylist0001",
+                 "playlistSetVideoId": "entry00000000001",
+                 "videoId": "vid00000001",
+                 "watchEndpointMusicSupportedConfigs": {
+                  "watchEndpointMusicConfig": {
+                   "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+                  }
+                 }
+                }
+               },
+               "rippleTarget": "MUSIC_PLAY_BUTTON_RIPPLE_TARGET_SELF"
+              }
+             },
+             "contentPosition": "MUSIC_ITEM_THUMBNAIL_OVERLAY_CONTENT_POSITION_CENTERED",
+             "displayStyle": "MUSIC_ITEM_THUMBNAIL_OVERLAY_DISPLAY_STYLE_PERSISTENT"
+            }
+           },
+           "playlistItemData": {
+            "playlistSetVideoId": "entry00000000001",
+            "videoId": "vid00000001",
+            "voteSortValue": 1796729148
+           },
+           "thumbnail": {
+            "musicThumbnailRenderer": {
+             "thumbnail": {
+              "thumbnails": [
+               {
+                "height": 60,
+                "url": "https://lh3.googleusercontent.com/placeholder=w60-h60-l90-rj",
+                "width": 60
+               },
+               {
+                "height": 120,
+                "url": "https://lh3.googleusercontent.com/placeholder=w120-h120-l90-rj",
+                "width": 120
+               }
+              ]
+             },
+             "thumbnailCrop": "MUSIC_THUMBNAIL_CROP_UNSPECIFIED",
+             "thumbnailScale": "MUSIC_THUMBNAIL_SCALE_ASPECT_FIT"
+            }
+           }
+          }
+         },
+         {
+          "musicResponsiveListItemRenderer": {
+           "fixedColumns": [
+            {
+             "musicResponsiveListItemFixedColumnRenderer": {
+              "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_HIGH",
+              "size": "MUSIC_RESPONSIVE_LIST_ITEM_FIXED_COLUMN_SIZE_SMALL",
+              "text": {
+               "accessibility": {
+                "accessibilityData": {
+                 "label": "6 minutes, 8 seconds"
+                }
+               },
+               "runs": [
+                {
+                 "text": "6:08"
+                }
+               ]
+              }
+             }
+            }
+           ],
+           "flexColumns": [
+            {
+             "musicResponsiveListItemFlexColumnRenderer": {
+              "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_HIGH",
+              "text": {
+               "runs": [
+                {
+                 "navigationEndpoint": {
+                  "watchEndpoint": {
+                   "playerParams": "SCRUBBED_PARAMS_1",
+                   "playlistId": "PLplaylist0001",
+                   "videoId": "vid00000002",
+                   "watchEndpointMusicSupportedConfigs": {
+                    "watchEndpointMusicConfig": {
+                     "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+                    }
+                   }
+                  }
+                 },
+                 "text": "Song 2"
+                }
+               ]
+              }
+             }
+            },
+            {
+             "musicResponsiveListItemFlexColumnRenderer": {
+              "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_HIGH",
+              "text": {
+               "runs": [
+                {
+                 "navigationEndpoint": {
+                  "browseEndpoint": {
+                   "browseEndpointContextSupportedConfigs": {
+                    "browseEndpointContextMusicConfig": {
+                     "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                    }
+                   },
+                   "browseId": "UCchannel000000000000002"
+                  }
+                 },
+                 "text": "Artist 2"
+                }
+               ]
+              }
+             }
+            },
+            {
+             "musicResponsiveListItemFlexColumnRenderer": {
+              "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_MEDIUM",
+              "text": {
+               "runs": [
+                {
+                 "navigationEndpoint": {
+                  "browseEndpoint": {
+                   "browseEndpointContextSupportedConfigs": {
+                    "browseEndpointContextMusicConfig": {
+                     "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+                    }
+                   },
+                   "browseId": "MPREalbum00000002"
+                  }
+                 },
+                 "text": "Song 2"
+                }
+               ]
+              }
+             }
+            }
+           ],
+           "menu": {
+            "menuRenderer": {
+             "accessibility": {
+              "accessibilityData": {
+               "label": "Action menu"
+              }
+             },
+             "items": [
+              {
+               "menuNavigationItemRenderer": {
+                "icon": {
+                 "iconType": "MIX"
+                },
+                "navigationEndpoint": {
+                 "watchEndpoint": {
+                  "params": "wAEB",
+                  "playerParams": "SCRUBBED_PARAMS_6",
+                  "playlistId": "RDAMVMvid00000002",
+                  "videoId": "vid00000002",
+                  "watchEndpointMusicSupportedConfigs": {
+                   "watchEndpointMusicConfig": {
+                    "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+                   }
+                  }
+                 }
+                },
+                "text": {
+                 "runs": [
+                  {
+                   "text": "Start mix"
+                  }
+                 ]
+                }
+               }
+              },
+              {
+               "menuServiceItemRenderer": {
+                "icon": {
+                 "iconType": "QUEUE_PLAY_NEXT"
+                },
+                "serviceEndpoint": {
+                 "queueAddEndpoint": {
+                  "commands": [
+                   {
+                    "addToToastAction": {
+                     "item": {
+                      "notificationTextRenderer": {
+                       "successResponseText": {
+                        "runs": [
+                         {
+                          "text": "Song will play next"
+                         }
+                        ]
+                       }
+                      }
+                     }
+                    }
+                   }
+                  ],
+                  "queueInsertPosition": "INSERT_AFTER_CURRENT_VIDEO",
+                  "queueTarget": {
+                   "onEmptyQueue": {
+                    "watchEndpoint": {
+                     "videoId": "vid00000002"
+                    }
+                   },
+                   "videoId": "vid00000002"
+                  }
+                 }
+                },
+                "text": {
+                 "runs": [
+                  {
+                   "text": "Play next"
+                  }
+                 ]
+                }
+               }
+              },
+              {
+               "menuServiceItemRenderer": {
+                "icon": {
+                 "iconType": "ADD_TO_REMOTE_QUEUE"
+                },
+                "serviceEndpoint": {
+                 "queueAddEndpoint": {
+                  "commands": [
+                   {
+                    "addToToastAction": {
+                     "item": {
+                      "notificationTextRenderer": {
+                       "successResponseText": {
+                        "runs": [
+                         {
+                          "text": "Song added to queue"
+                         }
+                        ]
+                       }
+                      }
+                     }
+                    }
+                   }
+                  ],
+                  "queueInsertPosition": "INSERT_AT_END",
+                  "queueTarget": {
+                   "onEmptyQueue": {
+                    "watchEndpoint": {
+                     "playerParams": "SCRUBBED_PARAMS_2",
+                     "videoId": "vid00000002"
+                    }
+                   },
+                   "videoId": "vid00000002"
+                  }
+                 }
+                },
+                "text": {
+                 "runs": [
+                  {
+                   "text": "Add to queue"
+                  }
+                 ]
+                }
+               }
+              },
+              {
+               "toggleMenuServiceItemRenderer": {
+                "defaultIcon": {
+                 "iconType": "BOOKMARK_BORDER"
+                },
+                "defaultServiceEndpoint": {
+                 "feedbackEndpoint": {
+                  "feedbackToken": "SCRUBBED_TOKEN_5"
+                 }
+                },
+                "defaultText": {
+                 "runs": [
+                  {
+                   "text": "Save to library"
+                  }
+                 ]
+                },
+                "isToggled": true,
+                "toggledIcon": {
+                 "iconType": "BOOKMARK"
+                },
+                "toggledServiceEndpoint": {
+                 "feedbackEndpoint": {
+                  "feedbackToken": "SCRUBBED_TOKEN_6"
+                 }
+                },
+                "toggledText": {
+                 "runs": [
+                  {
+                   "text": "Remove from library"
+                  }
+                 ]
+                }
+               }
+              },
+              {
+               "menuServiceItemDownloadRenderer": {
+                "serviceEndpoint": {
+                 "offlineVideoEndpoint": {
+                  "onAddCommand": {
+                   "getDownloadActionCommand": {
+                    "params": "CAI%3D",
+                    "videoId": "vid00000002"
+                   }
+                  },
+                  "videoId": "vid00000002"
+                 }
+                }
+               }
+              },
+              {
+               "menuNavigationItemRenderer": {
+                "icon": {
+                 "iconType": "ADD_TO_PLAYLIST"
+                },
+                "navigationEndpoint": {
+                 "addToPlaylistEndpoint": {
+                  "videoId": "vid00000002"
+                 }
+                },
+                "text": {
+                 "runs": [
+                  {
+                   "text": "Save to playlist"
+                  }
+                 ]
+                }
+               }
+              },
+              {
+               "menuServiceItemRenderer": {
+                "icon": {
+                 "iconType": "REMOVE_FROM_PLAYLIST"
+                },
+                "serviceEndpoint": {
+                 "playlistEditEndpoint": {
+                  "actions": [
+                   {
+                    "action": "ACTION_REMOVE_VIDEO",
+                    "removedVideoId": "vid00000002",
+                    "setVideoId": "entry00000000002"
+                   }
+                  ],
+                  "playlistId": "PLplaylist0001"
+                 }
+                },
+                "text": {
+                 "runs": [
+                  {
+                   "text": "Remove from playlist"
+                  }
+                 ]
+                }
+               }
+              },
+              {
+               "menuNavigationItemRenderer": {
+                "icon": {
+                 "iconType": "ALBUM"
+                },
+                "navigationEndpoint": {
+                 "browseEndpoint": {
+                  "browseEndpointContextSupportedConfigs": {
+                   "browseEndpointContextMusicConfig": {
+                    "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+                   }
+                  },
+                  "browseId": "MPREalbum00000002"
+                 }
+                },
+                "text": {
+                 "runs": [
+                  {
+                   "text": "Go to album"
+                  }
+                 ]
+                }
+               }
+              },
+              {
+               "menuNavigationItemRenderer": {
+                "icon": {
+                 "iconType": "ARTIST"
+                },
+                "navigationEndpoint": {
+                 "browseEndpoint": {
+                  "browseEndpointContextSupportedConfigs": {
+                   "browseEndpointContextMusicConfig": {
+                    "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                   }
+                  },
+                  "browseId": "UCchannel000000000000002"
+                 }
+                },
+                "text": {
+                 "runs": [
+                  {
+                   "text": "Go to artist"
+                  }
+                 ]
+                }
+               }
+              },
+              {
+               "menuNavigationItemRenderer": {
+                "icon": {
+                 "iconType": "PEOPLE_GROUP"
+                },
+                "navigationEndpoint": {
+                 "browseEndpoint": {
+                  "browseEndpointContextSupportedConfigs": {
+                   "browseEndpointContextMusicConfig": {
+                    "pageType": "MUSIC_PAGE_TYPE_TRACK_CREDITS"
+                   }
+                  },
+                  "browseId": "MPTCvid00000002"
+                 }
+                },
+                "text": {
+                 "runs": [
+                  {
+                   "text": "View song credits"
+                  }
+                 ]
+                }
+               }
+              },
+              {
+               "menuNavigationItemRenderer": {
+                "icon": {
+                 "iconType": "SHARE"
+                },
+                "navigationEndpoint": {
+                 "shareEntityEndpoint": {
+                  "sharePanelType": "SHARE_PANEL_TYPE_UNIFIED_SHARE_PANEL"
+                 }
+                },
+                "text": {
+                 "runs": [
+                  {
+                   "text": "Share"
+                  }
+                 ]
+                }
+               }
+              },
+              {
+               "toggleMenuServiceItemRenderer": {
+                "defaultIcon": {
+                 "iconType": "KEEP"
+                },
+                "defaultServiceEndpoint": {
+                 "feedbackEndpoint": {
+                  "feedbackToken": "SCRUBBED_TOKEN_7"
+                 }
+                },
+                "defaultText": {
+                 "runs": [
+                  {
+                   "text": "Pin to Listen again"
+                  }
+                 ]
+                },
+                "toggledIcon": {
+                 "iconType": "KEEP_OFF"
+                },
+                "toggledServiceEndpoint": {
+                 "feedbackEndpoint": {
+                  "feedbackToken": "SCRUBBED_TOKEN_8"
+                 }
+                },
+                "toggledText": {
+                 "runs": [
+                  {
+                   "text": "Unpin from Listen again"
+                  }
+                 ]
+                }
+               }
+              }
+             ],
+             "topLevelButtons": [
+              {
+               "likeButtonRenderer": {
+                "likesAllowed": true,
+                "likeStatus": "LIKE",
+                "serviceEndpoints": [
+                 {
+                  "likeEndpoint": {
+                   "actions": [
+                    {
+                     "musicLibraryStatusUpdateCommand": {
+                      "addToLibraryFeedbackToken": "SCRUBBED_TOKEN_5",
+                      "libraryStatus": "MUSIC_LIBRARY_STATUS_IN_LIBRARY"
+                     }
+                    }
+                   ],
+                   "status": "LIKE",
+                   "target": {
+                    "videoId": "vid00000002"
+                   }
+                  }
+                 },
+                 {
+                  "likeEndpoint": {
+                   "status": "DISLIKE",
+                   "target": {
+                    "videoId": "vid00000002"
+                   }
+                  }
+                 },
+                 {
+                  "likeEndpoint": {
+                   "status": "INDIFFERENT",
+                   "target": {
+                    "videoId": "vid00000002"
+                   }
+                  }
+                 }
+                ],
+                "target": {
+                 "videoId": "vid00000002"
+                }
+               }
+              }
+             ]
+            }
+           },
+           "multiSelectCheckbox": {
+            "checkboxRenderer": {
+             "checkedState": "CHECKBOX_CHECKED_STATE_UNCHECKED",
+             "onSelectionChangeCommand": {
+              "updateMultiSelectStateCommand": {
+               "multiSelectItem": "SCRUBBED_PARAMS_7",
+               "multiSelectParams": "SCRUBBED_PARAMS_4"
+              }
+             }
+            }
+           },
+           "overlay": {
+            "musicItemThumbnailOverlayRenderer": {
+             "content": {
+              "musicPlayButtonRenderer": {
+               "accessibilityPauseData": {
+                "accessibilityData": {
+                 "label": "Pause Song 2 - Artist 2 - 6 minutes, 8 seconds"
+                }
+               },
+               "accessibilityPlayData": {
+                "accessibilityData": {
+                 "label": "Play Song 2 - Artist 2 - 6 minutes, 8 seconds"
+                }
+               },
+               "activeBackgroundColor": 0,
+               "activeScaleFactor": 1,
+               "backgroundColor": 0,
+               "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_SMALL",
+               "iconColor": 4294967295,
+               "iconLoadingColor": 0,
+               "loadingIndicatorColor": 14745645,
+               "pauseIcon": {
+                "iconType": "PAUSE"
+               },
+               "playIcon": {
+                "iconType": "PLAY_ARROW"
+               },
+               "playingIcon": {
+                "iconType": "VOLUME_UP"
+               },
+               "playNavigationEndpoint": {
+                "watchEndpoint": {
+                 "playerParams": "SCRUBBED_PARAMS_8",
+                 "playlistId": "PLplaylist0001",
+                 "playlistSetVideoId": "entry00000000002",
+                 "videoId": "vid00000002",
+                 "watchEndpointMusicSupportedConfigs": {
+                  "watchEndpointMusicConfig": {
+                   "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+                  }
+                 }
+                }
+               },
+               "rippleTarget": "MUSIC_PLAY_BUTTON_RIPPLE_TARGET_SELF"
+              }
+             },
+             "contentPosition": "MUSIC_ITEM_THUMBNAIL_OVERLAY_CONTENT_POSITION_CENTERED",
+             "displayStyle": "MUSIC_ITEM_THUMBNAIL_OVERLAY_DISPLAY_STYLE_PERSISTENT"
+            }
+           },
+           "playlistItemData": {
+            "playlistSetVideoId": "entry00000000002",
+            "videoId": "vid00000002",
+            "voteSortValue": 1796729134
+           },
+           "thumbnail": {
+            "musicThumbnailRenderer": {
+             "thumbnail": {
+              "thumbnails": [
+               {
+                "height": 60,
+                "url": "https://lh3.googleusercontent.com/placeholder=w60-h60-l90-rj",
+                "width": 60
+               },
+               {
+                "height": 120,
+                "url": "https://lh3.googleusercontent.com/placeholder=w120-h120-l90-rj",
+                "width": 120
+               }
+              ]
+             },
+             "thumbnailCrop": "MUSIC_THUMBNAIL_CROP_UNSPECIFIED",
+             "thumbnailScale": "MUSIC_THUMBNAIL_SCALE_ASPECT_FIT"
+            }
+           }
+          }
+         },
+         {
+          "musicResponsiveListItemRenderer": {
+           "fixedColumns": [
+            {
+             "musicResponsiveListItemFixedColumnRenderer": {
+              "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_HIGH",
+              "size": "MUSIC_RESPONSIVE_LIST_ITEM_FIXED_COLUMN_SIZE_SMALL",
+              "text": {
+               "accessibility": {
+                "accessibilityData": {
+                 "label": "2 minutes, 53 seconds"
+                }
+               },
+               "runs": [
+                {
+                 "text": "2:53"
+                }
+               ]
+              }
+             }
+            }
+           ],
+           "flexColumns": [
+            {
+             "musicResponsiveListItemFlexColumnRenderer": {
+              "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_HIGH",
+              "text": {
+               "runs": [
+                {
+                 "navigationEndpoint": {
+                  "watchEndpoint": {
+                   "playerParams": "SCRUBBED_PARAMS_1",
+                   "playlistId": "PLplaylist0001",
+                   "videoId": "vid00000003",
+                   "watchEndpointMusicSupportedConfigs": {
+                    "watchEndpointMusicConfig": {
+                     "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+                    }
+                   }
+                  }
+                 },
+                 "text": "Song 3"
+                }
+               ]
+              }
+             }
+            },
+            {
+             "musicResponsiveListItemFlexColumnRenderer": {
+              "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_HIGH",
+              "text": {
+               "runs": [
+                {
+                 "navigationEndpoint": {
+                  "browseEndpoint": {
+                   "browseEndpointContextSupportedConfigs": {
+                    "browseEndpointContextMusicConfig": {
+                     "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                    }
+                   },
+                   "browseId": "UCchannel000000000000003"
+                  }
+                 },
+                 "text": "Artist 3"
+                }
+               ]
+              }
+             }
+            },
+            {
+             "musicResponsiveListItemFlexColumnRenderer": {
+              "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_MEDIUM",
+              "text": {
+               "runs": [
+                {
+                 "navigationEndpoint": {
+                  "browseEndpoint": {
+                   "browseEndpointContextSupportedConfigs": {
+                    "browseEndpointContextMusicConfig": {
+                     "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+                    }
+                   },
+                   "browseId": "MPREalbum00000003"
+                  }
+                 },
+                 "text": "Song 3"
+                }
+               ]
+              }
+             }
+            }
+           ],
+           "menu": {
+            "menuRenderer": {
+             "accessibility": {
+              "accessibilityData": {
+               "label": "Action menu"
+              }
+             },
+             "items": [
+              {
+               "menuNavigationItemRenderer": {
+                "icon": {
+                 "iconType": "MIX"
+                },
+                "navigationEndpoint": {
+                 "watchEndpoint": {
+                  "params": "wAEB",
+                  "playlistId": "RDAMVMvid00000003",
+                  "videoId": "vid00000003",
+                  "watchEndpointMusicSupportedConfigs": {
+                   "watchEndpointMusicConfig": {
+                    "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+                   }
+                  }
+                 }
+                },
+                "text": {
+                 "runs": [
+                  {
+                   "text": "Start mix"
+                  }
+                 ]
+                }
+               }
+              },
+              {
+               "menuServiceItemRenderer": {
+                "icon": {
+                 "iconType": "QUEUE_PLAY_NEXT"
+                },
+                "serviceEndpoint": {
+                 "queueAddEndpoint": {
+                  "commands": [
+                   {
+                    "addToToastAction": {
+                     "item": {
+                      "notificationTextRenderer": {
+                       "successResponseText": {
+                        "runs": [
+                         {
+                          "text": "Song will play next"
+                         }
+                        ]
+                       }
+                      }
+                     }
+                    }
+                   }
+                  ],
+                  "queueInsertPosition": "INSERT_AFTER_CURRENT_VIDEO",
+                  "queueTarget": {
+                   "onEmptyQueue": {
+                    "watchEndpoint": {
+                     "videoId": "vid00000003"
+                    }
+                   },
+                   "videoId": "vid00000003"
+                  }
+                 }
+                },
+                "text": {
+                 "runs": [
+                  {
+                   "text": "Play next"
+                  }
+                 ]
+                }
+               }
+              },
+              {
+               "menuServiceItemRenderer": {
+                "icon": {
+                 "iconType": "ADD_TO_REMOTE_QUEUE"
+                },
+                "serviceEndpoint": {
+                 "queueAddEndpoint": {
+                  "commands": [
+                   {
+                    "addToToastAction": {
+                     "item": {
+                      "notificationTextRenderer": {
+                       "successResponseText": {
+                        "runs": [
+                         {
+                          "text": "Song added to queue"
+                         }
+                        ]
+                       }
+                      }
+                     }
+                    }
+                   }
+                  ],
+                  "queueInsertPosition": "INSERT_AT_END",
+                  "queueTarget": {
+                   "onEmptyQueue": {
+                    "watchEndpoint": {
+                     "videoId": "vid00000003"
+                    }
+                   },
+                   "videoId": "vid00000003"
+                  }
+                 }
+                },
+                "text": {
+                 "runs": [
+                  {
+                   "text": "Add to queue"
+                  }
+                 ]
+                }
+               }
+              },
+              {
+               "toggleMenuServiceItemRenderer": {
+                "defaultIcon": {
+                 "iconType": "BOOKMARK_BORDER"
+                },
+                "defaultServiceEndpoint": {
+                 "feedbackEndpoint": {
+                  "feedbackToken": "SCRUBBED_TOKEN_9"
+                 }
+                },
+                "defaultText": {
+                 "runs": [
+                  {
+                   "text": "Save to library"
+                  }
+                 ]
+                },
+                "isToggled": false,
+                "toggledIcon": {
+                 "iconType": "BOOKMARK"
+                },
+                "toggledServiceEndpoint": {
+                 "feedbackEndpoint": {
+                  "feedbackToken": "SCRUBBED_TOKEN_10"
+                 }
+                },
+                "toggledText": {
+                 "runs": [
+                  {
+                   "text": "Remove from library"
+                  }
+                 ]
+                }
+               }
+              },
+              {
+               "menuServiceItemDownloadRenderer": {
+                "serviceEndpoint": {
+                 "offlineVideoEndpoint": {
+                  "onAddCommand": {
+                   "getDownloadActionCommand": {
+                    "params": "CAI%3D",
+                    "videoId": "vid00000003"
+                   }
+                  },
+                  "videoId": "vid00000003"
+                 }
+                }
+               }
+              },
+              {
+               "menuNavigationItemRenderer": {
+                "icon": {
+                 "iconType": "ADD_TO_PLAYLIST"
+                },
+                "navigationEndpoint": {
+                 "addToPlaylistEndpoint": {
+                  "videoId": "vid00000003"
+                 }
+                },
+                "text": {
+                 "runs": [
+                  {
+                   "text": "Save to playlist"
+                  }
+                 ]
+                }
+               }
+              },
+              {
+               "menuServiceItemRenderer": {
+                "icon": {
+                 "iconType": "REMOVE_FROM_PLAYLIST"
+                },
+                "serviceEndpoint": {
+                 "playlistEditEndpoint": {
+                  "actions": [
+                   {
+                    "action": "ACTION_REMOVE_VIDEO",
+                    "removedVideoId": "vid00000003",
+                    "setVideoId": "entry00000000003"
+                   }
+                  ],
+                  "playlistId": "PLplaylist0001"
+                 }
+                },
+                "text": {
+                 "runs": [
+                  {
+                   "text": "Remove from playlist"
+                  }
+                 ]
+                }
+               }
+              },
+              {
+               "menuNavigationItemRenderer": {
+                "icon": {
+                 "iconType": "ALBUM"
+                },
+                "navigationEndpoint": {
+                 "browseEndpoint": {
+                  "browseEndpointContextSupportedConfigs": {
+                   "browseEndpointContextMusicConfig": {
+                    "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+                   }
+                  },
+                  "browseId": "MPREalbum00000003"
+                 }
+                },
+                "text": {
+                 "runs": [
+                  {
+                   "text": "Go to album"
+                  }
+                 ]
+                }
+               }
+              },
+              {
+               "menuNavigationItemRenderer": {
+                "icon": {
+                 "iconType": "ARTIST"
+                },
+                "navigationEndpoint": {
+                 "browseEndpoint": {
+                  "browseEndpointContextSupportedConfigs": {
+                   "browseEndpointContextMusicConfig": {
+                    "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                   }
+                  },
+                  "browseId": "UCchannel000000000000003"
+                 }
+                },
+                "text": {
+                 "runs": [
+                  {
+                   "text": "Go to artist"
+                  }
+                 ]
+                }
+               }
+              },
+              {
+               "menuNavigationItemRenderer": {
+                "icon": {
+                 "iconType": "PEOPLE_GROUP"
+                },
+                "navigationEndpoint": {
+                 "browseEndpoint": {
+                  "browseEndpointContextSupportedConfigs": {
+                   "browseEndpointContextMusicConfig": {
+                    "pageType": "MUSIC_PAGE_TYPE_TRACK_CREDITS"
+                   }
+                  },
+                  "browseId": "MPTCvid00000003"
+                 }
+                },
+                "text": {
+                 "runs": [
+                  {
+                   "text": "View song credits"
+                  }
+                 ]
+                }
+               }
+              },
+              {
+               "menuNavigationItemRenderer": {
+                "icon": {
+                 "iconType": "SHARE"
+                },
+                "navigationEndpoint": {
+                 "shareEntityEndpoint": {
+                  "sharePanelType": "SHARE_PANEL_TYPE_UNIFIED_SHARE_PANEL"
+                 }
+                },
+                "text": {
+                 "runs": [
+                  {
+                   "text": "Share"
+                  }
+                 ]
+                }
+               }
+              },
+              {
+               "toggleMenuServiceItemRenderer": {
+                "defaultIcon": {
+                 "iconType": "KEEP"
+                },
+                "defaultServiceEndpoint": {
+                 "feedbackEndpoint": {
+                  "feedbackToken": "SCRUBBED_TOKEN_11"
+                 }
+                },
+                "defaultText": {
+                 "runs": [
+                  {
+                   "text": "Pin to Listen again"
+                  }
+                 ]
+                },
+                "toggledIcon": {
+                 "iconType": "KEEP_OFF"
+                },
+                "toggledServiceEndpoint": {
+                 "feedbackEndpoint": {
+                  "feedbackToken": "SCRUBBED_TOKEN_12"
+                 }
+                },
+                "toggledText": {
+                 "runs": [
+                  {
+                   "text": "Unpin from Listen again"
+                  }
+                 ]
+                }
+               }
+              }
+             ],
+             "topLevelButtons": [
+              {
+               "likeButtonRenderer": {
+                "likesAllowed": true,
+                "likeStatus": "INDIFFERENT",
+                "serviceEndpoints": [
+                 {
+                  "likeEndpoint": {
+                   "actions": [
+                    {
+                     "musicLibraryStatusUpdateCommand": {
+                      "addToLibraryFeedbackToken": "SCRUBBED_TOKEN_9",
+                      "libraryStatus": "MUSIC_LIBRARY_STATUS_IN_LIBRARY"
+                     }
+                    }
+                   ],
+                   "status": "LIKE",
+                   "target": {
+                    "videoId": "vid00000003"
+                   }
+                  }
+                 },
+                 {
+                  "likeEndpoint": {
+                   "status": "DISLIKE",
+                   "target": {
+                    "videoId": "vid00000003"
+                   }
+                  }
+                 },
+                 {
+                  "likeEndpoint": {
+                   "status": "INDIFFERENT",
+                   "target": {
+                    "videoId": "vid00000003"
+                   }
+                  }
+                 }
+                ],
+                "target": {
+                 "videoId": "vid00000003"
+                }
+               }
+              }
+             ]
+            }
+           },
+           "multiSelectCheckbox": {
+            "checkboxRenderer": {
+             "checkedState": "CHECKBOX_CHECKED_STATE_UNCHECKED",
+             "onSelectionChangeCommand": {
+              "updateMultiSelectStateCommand": {
+               "multiSelectItem": "SCRUBBED_PARAMS_9",
+               "multiSelectParams": "SCRUBBED_PARAMS_4"
+              }
+             }
+            }
+           },
+           "overlay": {
+            "musicItemThumbnailOverlayRenderer": {
+             "content": {
+              "musicPlayButtonRenderer": {
+               "accessibilityPauseData": {
+                "accessibilityData": {
+                 "label": "Pause Song 3 - Artist 3 - 2 minutes, 53 seconds"
+                }
+               },
+               "accessibilityPlayData": {
+                "accessibilityData": {
+                 "label": "Play Song 3 - Artist 3 - 2 minutes, 53 seconds"
+                }
+               },
+               "activeBackgroundColor": 0,
+               "activeScaleFactor": 1,
+               "backgroundColor": 0,
+               "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_SMALL",
+               "iconColor": 4294967295,
+               "iconLoadingColor": 0,
+               "loadingIndicatorColor": 14745645,
+               "pauseIcon": {
+                "iconType": "PAUSE"
+               },
+               "playIcon": {
+                "iconType": "PLAY_ARROW"
+               },
+               "playingIcon": {
+                "iconType": "VOLUME_UP"
+               },
+               "playNavigationEndpoint": {
+                "watchEndpoint": {
+                 "playerParams": "SCRUBBED_PARAMS_10",
+                 "playlistId": "PLplaylist0001",
+                 "playlistSetVideoId": "entry00000000003",
+                 "videoId": "vid00000003",
+                 "watchEndpointMusicSupportedConfigs": {
+                  "watchEndpointMusicConfig": {
+                   "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+                  }
+                 }
+                }
+               },
+               "rippleTarget": "MUSIC_PLAY_BUTTON_RIPPLE_TARGET_SELF"
+              }
+             },
+             "contentPosition": "MUSIC_ITEM_THUMBNAIL_OVERLAY_CONTENT_POSITION_CENTERED",
+             "displayStyle": "MUSIC_ITEM_THUMBNAIL_OVERLAY_DISPLAY_STYLE_PERSISTENT"
+            }
+           },
+           "playlistItemData": {
+            "playlistSetVideoId": "entry00000000003",
+            "videoId": "vid00000003",
+            "voteSortValue": 1796730237
+           },
+           "thumbnail": {
+            "musicThumbnailRenderer": {
+             "thumbnail": {
+              "thumbnails": [
+               {
+                "height": 60,
+                "url": "https://lh3.googleusercontent.com/placeholder=w60-h60-l90-rj",
+                "width": 60
+               },
+               {
+                "height": 120,
+                "url": "https://lh3.googleusercontent.com/placeholder=w120-h120-l90-rj",
+                "width": 120
+               }
+              ]
+             },
+             "thumbnailCrop": "MUSIC_THUMBNAIL_CROP_UNSPECIFIED",
+             "thumbnailScale": "MUSIC_THUMBNAIL_SCALE_ASPECT_FIT"
+            }
+           }
+          }
+         }
+        ],
+        "contentsMultiSelectable": true,
+        "contentsReorderable": true,
+        "header": {
+         "musicSideAlignedItemRenderer": {
+          "startItems": [
+           {
+            "sortFilterSubMenuRenderer": {
+             "accessibility": {
+              "accessibilityData": {
+               "label": "Ordering"
+              }
+             },
+             "icon": {
+              "iconType": "SORT"
+             },
+             "subMenuItems": [
+              {
+               "accessibility": {
+                "accessibilityData": {
+                 "label": "Top voted"
+                }
+               },
+               "selected": false,
+               "serviceEndpoint": {
+                "playlistEditEndpoint": {
+                 "actions": [
+                  {
+                   "action": "ACTION_SET_PLAYLIST_VIDEO_ORDER",
+                   "playlistVideoOrder": 6
+                  }
+                 ],
+                 "params": "CAE%3D",
+                 "playlistId": "PLplaylist0001"
+                }
+               },
+               "title": "Top voted"
+              },
+              {
+               "accessibility": {
+                "accessibilityData": {
+                 "label": "Manual ordering"
+                }
+               },
+               "selected": true,
+               "serviceEndpoint": {
+                "playlistEditEndpoint": {
+                 "actions": [
+                  {
+                   "action": "ACTION_SET_PLAYLIST_VIDEO_ORDER",
+                   "playlistVideoOrder": 0
+                  }
+                 ],
+                 "params": "CAE%3D",
+                 "playlistId": "PLplaylist0001"
+                }
+               },
+               "title": "Manual ordering"
+              },
+              {
+               "accessibility": {
+                "accessibilityData": {
+                 "label": "Newest first"
+                }
+               },
+               "selected": false,
+               "serviceEndpoint": {
+                "playlistEditEndpoint": {
+                 "actions": [
+                  {
+                   "action": "ACTION_SET_PLAYLIST_VIDEO_ORDER",
+                   "playlistVideoOrder": 1
+                  }
+                 ],
+                 "params": "CAE%3D",
+                 "playlistId": "PLplaylist0001"
+                }
+               },
+               "title": "Newest first"
+              },
+              {
+               "accessibility": {
+                "accessibilityData": {
+                 "label": "Oldest first"
+                }
+               },
+               "selected": false,
+               "serviceEndpoint": {
+                "playlistEditEndpoint": {
+                 "actions": [
+                  {
+                   "action": "ACTION_SET_PLAYLIST_VIDEO_ORDER",
+                   "playlistVideoOrder": 2
+                  }
+                 ],
+                 "params": "CAE%3D",
+                 "playlistId": "PLplaylist0001"
+                }
+               },
+               "title": "Oldest first"
+              },
+              {
+               "accessibility": {
+                "accessibilityData": {
+                 "label": "Title"
+                }
+               },
+               "selected": false,
+               "serviceEndpoint": {
+                "playlistEditEndpoint": {
+                 "actions": [
+                  {
+                   "action": "ACTION_SET_PLAYLIST_DYNAMIC_SORT_PREFERENCE",
+                   "playlistDynamicSortPreference": 1
+                  }
+                 ],
+                 "playlistId": "PLplaylist0001"
+                }
+               },
+               "title": "Title"
+              },
+              {
+               "accessibility": {
+                "accessibilityData": {
+                 "label": "Artist"
+                }
+               },
+               "selected": false,
+               "serviceEndpoint": {
+                "playlistEditEndpoint": {
+                 "actions": [
+                  {
+                   "action": "ACTION_SET_PLAYLIST_DYNAMIC_SORT_PREFERENCE",
+                   "playlistDynamicSortPreference": 2
+                  }
+                 ],
+                 "playlistId": "PLplaylist0001"
+                }
+               },
+               "title": "Artist"
+              },
+              {
+               "accessibility": {
+                "accessibilityData": {
+                 "label": "Album"
+                }
+               },
+               "selected": false,
+               "serviceEndpoint": {
+                "playlistEditEndpoint": {
+                 "actions": [
+                  {
+                   "action": "ACTION_SET_PLAYLIST_DYNAMIC_SORT_PREFERENCE",
+                   "playlistDynamicSortPreference": 3
+                  }
+                 ],
+                 "playlistId": "PLplaylist0001"
+                }
+               },
+               "title": "Album"
+              }
+             ],
+             "title": "Sort"
+            }
+           }
+          ]
+         }
+        },
+        "playlistId": "PLplaylist0001",
+        "targetId": "PLplaylist0001"
+       }
+      }
+     ],
+     "continuations": [
+      {
+       "nextContinuationData": {
+        "continuation": "SCRUBBED_TOKEN_13"
+       }
+      }
+     ]
+    }
+   },
+   "tabs": [
+    {
+     "tabRenderer": {
+      "content": {
+       "sectionListRenderer": {
+        "contents": [
+         {
+          "musicEditablePlaylistDetailHeaderRenderer": {
+           "editHeader": {
+            "musicPlaylistEditHeaderRenderer": {
+             "collaborationSettingsCommand": {
+              "confirmDialogEndpoint": {
+               "content": {
+                "confirmDialogRenderer": {
+                 "confirmButton": {
+                  "buttonRenderer": {
+                   "isDisabled": false,
+                   "style": "STYLE_LIGHT_TEXT",
+                   "text": {
+                    "runs": [
+                     {
+                      "text": "Got it"
+                     }
+                    ]
+                   }
+                  }
+                 },
+                 "dialogMessages": [
+                  {
+                   "runs": [
+                    {
+                     "text": "To invite friends to contribute to your playlist, save your changes"
+                    }
+                   ]
+                  }
+                 ],
+                 "title": {
+                  "runs": [
+                   {
+                    "text": "Save playlist changes"
+                   }
+                  ]
+                 }
+                }
+               }
+              }
+             },
+             "collaborationSettingsDisabled": true,
+             "editDescription": {
+              "runs": [
+               {
+                "text": "Description"
+               }
+              ]
+             },
+             "editTitle": {
+              "runs": [
+               {
+                "text": "Title"
+               }
+              ]
+             },
+             "playlistId": "PLplaylist0001",
+             "privacy": "PRIVATE",
+             "privacyDropdown": {
+              "dropdownRenderer": {
+               "accessibility": {
+                "label": "Privacy"
+               },
+               "entries": [
+                {
+                 "dropdownItemRenderer": {
+                  "accessibility": {
+                   "label": "Public"
+                  },
+                  "descriptionText": {
+                   "runs": [
+                    {
+                     "text": "Anyone can search for and view"
+                    }
+                   ]
+                  },
+                  "icon": {
+                   "iconType": "PRIVACY_PUBLIC"
+                  },
+                  "isSelected": false,
+                  "label": {
+                   "runs": [
+                    {
+                     "text": "Public"
+                    }
+                   ]
+                  },
+                  "stringValue": "public"
+                 }
+                },
+                {
+                 "dropdownItemRenderer": {
+                  "accessibility": {
+                   "label": "Unlisted"
+                  },
+                  "descriptionText": {
+                   "runs": [
+                    {
+                     "text": "Anyone with the link can view"
+                    }
+                   ]
+                  },
+                  "icon": {
+                   "iconType": "LINK"
+                  },
+                  "isSelected": false,
+                  "label": {
+                   "runs": [
+                    {
+                     "text": "Unlisted"
+                    }
+                   ]
+                  },
+                  "stringValue": "unlisted"
+                 }
+                },
+                {
+                 "dropdownItemRenderer": {
+                  "accessibility": {
+                   "label": "Private"
+                  },
+                  "descriptionText": {
+                   "runs": [
+                    {
+                     "text": "Only you can view"
+                    }
+                   ]
+                  },
+                  "icon": {
+                   "iconType": "LOCK"
+                  },
+                  "isSelected": true,
+                  "label": {
+                   "runs": [
+                    {
+                     "text": "Private"
+                    }
+                   ]
+                  },
+                  "stringValue": "private"
+                 }
+                }
+               ],
+               "label": "Privacy"
+              }
+             },
+             "title": {
+              "runs": [
+               {
+                "text": "Night Drive"
+               }
+              ]
+             },
+             "voteDropdown": {
+              "dropdownRenderer": {
+               "accessibility": {
+                "label": "Voting"
+               },
+               "disabled": true,
+               "entries": [
+                {
+                 "dropdownItemRenderer": {
+                  "accessibility": {
+                   "label": "Everyone"
+                  },
+                  "descriptionText": {
+                   "runs": [
+                    {
+                     "text": "Anyone can vote"
+                    }
+                   ]
+                  },
+                  "int32Value": 1,
+                  "isSelected": false,
+                  "label": {
+                   "runs": [
+                    {
+                     "text": "Everyone"
+                    }
+                   ]
+                  }
+                 }
+                },
+                {
+                 "dropdownItemRenderer": {
+                  "accessibility": {
+                   "label": "Collaborators only"
+                  },
+                  "descriptionText": {
+                   "runs": [
+                    {
+                     "text": "Only collaborators can vote"
+                    }
+                   ]
+                  },
+                  "disabled": true,
+                  "int32Value": 2,
+                  "isSelected": false,
+                  "label": {
+                   "runs": [
+                    {
+                     "text": "Collaborators only"
+                    }
+                   ]
+                  }
+                 }
+                },
+                {
+                 "dropdownItemRenderer": {
+                  "accessibility": {
+                   "label": "Voting off"
+                  },
+                  "descriptionText": {
+                   "runs": [
+                    {
+                     "text": "No one can vote"
+                    }
+                   ]
+                  },
+                  "int32Value": 3,
+                  "isSelected": true,
+                  "label": {
+                   "runs": [
+                    {
+                     "text": "Voting off"
+                    }
+                   ]
+                  }
+                 }
+                }
+               ],
+               "icon": {
+                "iconType": "OUTLINE_ARROW_SOLID_UP"
+               },
+               "label": "Voting"
+              }
+             }
+            }
+           },
+           "header": {
+            "musicResponsiveHeaderRenderer": {
+             "buttons": [
+              {
+               "downloadButtonRenderer": {
+                "accessibilityData": {
+                 "accessibilityData": {
+                  "label": "Download"
+                 }
+                },
+                "command": {
+                 "offlinePlaylistEndpoint": {
+                  "action": "ACTION_ADD",
+                  "offlineability": {
+                   "offlineabilityRenderer": {
+                    "offlineable": true
+                   }
+                  },
+                  "onAddCommand": {
+                   "getDownloadActionCommand": {
+                    "params": "CAI%3D",
+                    "playlistId": "PLplaylist0001"
+                   }
+                  },
+                  "playlistId": "PLplaylist0001"
+                 }
+                },
+                "style": "STYLE_DEFAULT",
+                "targetId": "playlist-download-button"
+               }
+              },
+              {
+               "buttonRenderer": {
+                "accessibilityData": {
+                 "accessibilityData": {
+                  "label": "Edit playlist"
+                 }
+                },
+                "icon": {
+                 "iconType": "EDIT"
+                },
+                "navigationEndpoint": {
+                 "playlistEditorEndpoint": {
+                  "playlistId": "PLplaylist0001"
+                 }
+                },
+                "targetId": "music-edit-playlist-button"
+               }
+              },
+              {
+               "musicPlayButtonRenderer": {
+                "accessibilityPauseData": {
+                 "accessibilityData": {
+                  "label": "Pause Night Drive"
+                 }
+                },
+                "accessibilityPlayData": {
+                 "accessibilityData": {
+                  "label": "Play Night Drive"
+                 }
+                },
+                "activeBackgroundColor": 0,
+                "activeScaleFactor": 1,
+                "backgroundColor": 0,
+                "iconColor": 4278387459,
+                "iconLoadingColor": 0,
+                "loadingIndicatorColor": 14745645,
+                "pauseIcon": {
+                 "iconType": "PAUSE"
+                },
+                "playIcon": {
+                 "iconType": "PLAY_ARROW"
+                },
+                "playingIcon": {
+                 "iconType": "PAUSE"
+                },
+                "playNavigationEndpoint": {
+                 "watchEndpoint": {
+                  "params": "wAEB",
+                  "playerParams": "SCRUBBED_PARAMS_1",
+                  "playlistId": "PLplaylist0001",
+                  "videoId": "vid00000001",
+                  "watchEndpointMusicSupportedConfigs": {
+                   "watchEndpointMusicConfig": {
+                    "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+                   }
+                  }
+                 }
+                }
+               }
+              },
+              {
+               "buttonRenderer": {
+                "accessibility": {
+                 "label": "Share"
+                },
+                "accessibilityData": {
+                 "accessibilityData": {
+                  "label": "Share"
+                 }
+                },
+                "command": {
+                 "showDialogCommand": {
+                  "panelLoadingStrategy": {
+                   "inlineContent": {
+                    "dialogViewModel": {
+                     "content": {
+                      "radioButtonGroupViewModel": {
+                       "key": "6ced02b9-0000-26b0-b2c7-582429bd8a1c",
+                       "radioButtons": [
+                        {
+                         "radioButtonItemViewModel": {
+                          "command": {
+                           "innertubeCommand": {
+                            "playlistEditEndpoint": {
+                             "actions": [
+                              {
+                               "action": "ACTION_SET_PLAYLIST_PRIVACY",
+                               "playlistPrivacy": "PUBLIC"
+                              }
+                             ],
+                             "params": "SCRUBBED_PARAMS_11",
+                             "playlistId": "PLplaylist0001"
+                            }
+                           }
+                          },
+                          "customHorizontalPadding": 0,
+                          "key": "public",
+                          "subtext": "Anyone can search for and view",
+                          "text": "Public"
+                         }
+                        },
+                        {
+                         "radioButtonItemViewModel": {
+                          "command": {
+                           "innertubeCommand": {
+                            "playlistEditEndpoint": {
+                             "actions": [
+                              {
+                               "action": "ACTION_SET_PLAYLIST_PRIVACY",
+                               "playlistPrivacy": "UNLISTED"
+                              }
+                             ],
+                             "params": "SCRUBBED_PARAMS_11",
+                             "playlistId": "PLplaylist0001"
+                            }
+                           }
+                          },
+                          "customHorizontalPadding": 0,
+                          "key": "unlisted",
+                          "subtext": "Anyone with the link can view",
+                          "text": "Unlisted"
+                         }
+                        }
+                       ]
+                      }
+                     },
+                     "footer": {
+                      "panelFooterViewModel": {
+                       "primaryButton": {
+                        "buttonViewModel": {
+                         "accessibilityText": "Confirm",
+                         "buttonSize": "BUTTON_VIEW_MODEL_SIZE_DEFAULT",
+                         "isFullWidth": false,
+                         "onTap": {
+                          "innertubeCommand": {
+                           "commandExecutorCommand": {
+                            "commands": [
+                             {
+                              "dismissDialogEndpoint": {}
+                             },
+                             {
+                              "webSubmitFormCommand": {
+                               "formId": "PLplaylist0001"
+                              }
+                             }
+                            ]
+                           }
+                          }
+                         },
+                         "state": "BUTTON_VIEW_MODEL_STATE_DISABLED",
+                         "style": "BUTTON_VIEW_MODEL_STYLE_MONO",
+                         "title": "Confirm",
+                         "type": "BUTTON_VIEW_MODEL_TYPE_FILLED"
+                        }
+                       },
+                       "secondaryButton": {
+                        "buttonViewModel": {
+                         "accessibilityText": "Cancel",
+                         "buttonSize": "BUTTON_VIEW_MODEL_SIZE_DEFAULT",
+                         "isFullWidth": false,
+                         "onTap": {
+                          "innertubeCommand": {
+                           "dismissDialogEndpoint": {}
+                          }
+                         },
+                         "style": "BUTTON_VIEW_MODEL_STYLE_MONO",
+                         "title": "Cancel",
+                         "type": "BUTTON_VIEW_MODEL_TYPE_OUTLINE"
+                        }
+                       },
+                       "shouldHideDivider": true
+                      }
+                     },
+                     "formId": "PLplaylist0001",
+                     "header": {
+                      "dialogHeaderViewModel": {
+                       "headline": {
+                        "content": "Make your playlist shareable"
+                       }
+                      }
+                     }
+                    }
+                   }
+                  },
+                  "removeDefaultPadding": true
+                 }
+                },
+                "icon": {
+                 "iconType": "SHARE"
+                },
+                "style": "STYLE_DARK_ON_WHITE"
+               }
+              },
+              {
+               "menuRenderer": {
+                "accessibility": {
+                 "accessibilityData": {
+                  "label": "Action menu"
+                 }
+                },
+                "items": [
+                 {
+                  "menuNavigationItemRenderer": {
+                   "icon": {
+                    "iconType": "MUSIC_SHUFFLE"
+                   },
+                   "navigationEndpoint": {
+                    "watchPlaylistEndpoint": {
+                     "params": "SCRUBBED_PARAMS_12",
+                     "playlistId": "PLplaylist0001"
+                    }
+                   },
+                   "text": {
+                    "runs": [
+                     {
+                      "text": "Shuffle play"
+                     }
+                    ]
+                   }
+                  }
+                 },
+                 {
+                  "menuServiceItemRenderer": {
+                   "icon": {
+                    "iconType": "SEARCH"
+                   },
+                   "serviceEndpoint": {
+                    "playlistFilterSearchEndpoint": {
+                     "playlistId": "PLplaylist0001"
+                    }
+                   },
+                   "text": {
+                    "runs": [
+                     {
+                      "text": "Find in playlist"
+                     }
+                    ]
+                   }
+                  }
+                 },
+                 {
+                  "menuNavigationItemRenderer": {
+                   "icon": {
+                    "iconType": "MIX"
+                   },
+                   "navigationEndpoint": {
+                    "watchPlaylistEndpoint": {
+                     "params": "wAEB",
+                     "playlistId": "PLplaylist0002"
+                    }
+                   },
+                   "text": {
+                    "runs": [
+                     {
+                      "text": "Start mix"
+                     }
+                    ]
+                   }
+                  }
+                 },
+                 {
+                  "menuServiceItemRenderer": {
+                   "icon": {
+                    "iconType": "QUEUE_PLAY_NEXT"
+                   },
+                   "serviceEndpoint": {
+                    "queueAddEndpoint": {
+                     "commands": [
+                      {
+                       "addToToastAction": {
+                        "item": {
+                         "notificationTextRenderer": {
+                          "successResponseText": {
+                           "runs": [
+                            {
+                             "text": "Playlist will play next"
+                            }
+                           ]
+                          }
+                         }
+                        }
+                       }
+                      }
+                     ],
+                     "queueInsertPosition": "INSERT_AFTER_CURRENT_VIDEO",
+                     "queueTarget": {
+                      "onEmptyQueue": {
+                       "watchEndpoint": {
+                        "playerParams": "SCRUBBED_PARAMS_13",
+                        "playlistId": "PLplaylist0001"
+                       }
+                      },
+                      "playlistId": "PLplaylist0001"
+                     }
+                    }
+                   },
+                   "text": {
+                    "runs": [
+                     {
+                      "text": "Play next"
+                     }
+                    ]
+                   }
+                  }
+                 },
+                 {
+                  "menuServiceItemRenderer": {
+                   "icon": {
+                    "iconType": "ADD_TO_REMOTE_QUEUE"
+                   },
+                   "serviceEndpoint": {
+                    "queueAddEndpoint": {
+                     "commands": [
+                      {
+                       "addToToastAction": {
+                        "item": {
+                         "notificationTextRenderer": {
+                          "successResponseText": {
+                           "runs": [
+                            {
+                             "text": "Playlist added to queue"
+                            }
+                           ]
+                          }
+                         }
+                        }
+                       }
+                      }
+                     ],
+                     "queueInsertPosition": "INSERT_AT_END",
+                     "queueTarget": {
+                      "onEmptyQueue": {
+                       "watchEndpoint": {
+                        "playlistId": "PLplaylist0001"
+                       }
+                      },
+                      "playlistId": "PLplaylist0001"
+                     }
+                    }
+                   },
+                   "text": {
+                    "runs": [
+                     {
+                      "text": "Add to queue"
+                     }
+                    ]
+                   }
+                  }
+                 },
+                 {
+                  "menuNavigationItemRenderer": {
+                   "icon": {
+                    "iconType": "ADD_TO_PLAYLIST"
+                   },
+                   "navigationEndpoint": {
+                    "addToPlaylistEndpoint": {
+                     "playlistId": "PLplaylist0001"
+                    }
+                   },
+                   "text": {
+                    "runs": [
+                     {
+                      "text": "Save to playlist"
+                     }
+                    ]
+                   }
+                  }
+                 },
+                 {
+                  "menuNavigationItemRenderer": {
+                   "icon": {
+                    "iconType": "SHARE"
+                   },
+                   "navigationEndpoint": {
+                    "showDialogCommand": {
+                     "panelLoadingStrategy": {
+                      "inlineContent": {
+                       "dialogViewModel": {
+                        "content": {
+                         "radioButtonGroupViewModel": {
+                          "key": "6ced02ba-0000-26b0-b2c7-582429bd8a1c",
+                          "radioButtons": [
+                           {
+                            "radioButtonItemViewModel": {
+                             "command": {
+                              "innertubeCommand": {
+                               "playlistEditEndpoint": {
+                                "actions": [
+                                 {
+                                  "action": "ACTION_SET_PLAYLIST_PRIVACY",
+                                  "playlistPrivacy": "PUBLIC"
+                                 }
+                                ],
+                                "params": "SCRUBBED_PARAMS_11",
+                                "playlistId": "PLplaylist0001"
+                               }
+                              }
+                             },
+                             "customHorizontalPadding": 0,
+                             "key": "public",
+                             "subtext": "Anyone can search for and view",
+                             "text": "Public"
+                            }
+                           },
+                           {
+                            "radioButtonItemViewModel": {
+                             "command": {
+                              "innertubeCommand": {
+                               "playlistEditEndpoint": {
+                                "actions": [
+                                 {
+                                  "action": "ACTION_SET_PLAYLIST_PRIVACY",
+                                  "playlistPrivacy": "UNLISTED"
+                                 }
+                                ],
+                                "params": "SCRUBBED_PARAMS_11",
+                                "playlistId": "PLplaylist0001"
+                               }
+                              }
+                             },
+                             "customHorizontalPadding": 0,
+                             "key": "unlisted",
+                             "subtext": "Anyone with the link can view",
+                             "text": "Unlisted"
+                            }
+                           }
+                          ]
+                         }
+                        },
+                        "footer": {
+                         "panelFooterViewModel": {
+                          "primaryButton": {
+                           "buttonViewModel": {
+                            "accessibilityText": "Confirm",
+                            "buttonSize": "BUTTON_VIEW_MODEL_SIZE_DEFAULT",
+                            "isFullWidth": false,
+                            "onTap": {
+                             "innertubeCommand": {
+                              "commandExecutorCommand": {
+                               "commands": [
+                                {
+                                 "dismissDialogEndpoint": {}
+                                },
+                                {
+                                 "webSubmitFormCommand": {
+                                  "formId": "PLplaylist0001"
+                                 }
+                                }
+                               ]
+                              }
+                             }
+                            },
+                            "state": "BUTTON_VIEW_MODEL_STATE_DISABLED",
+                            "style": "BUTTON_VIEW_MODEL_STYLE_MONO",
+                            "title": "Confirm",
+                            "type": "BUTTON_VIEW_MODEL_TYPE_FILLED"
+                           }
+                          },
+                          "secondaryButton": {
+                           "buttonViewModel": {
+                            "accessibilityText": "Cancel",
+                            "buttonSize": "BUTTON_VIEW_MODEL_SIZE_DEFAULT",
+                            "isFullWidth": false,
+                            "onTap": {
+                             "innertubeCommand": {
+                              "dismissDialogEndpoint": {}
+                             }
+                            },
+                            "style": "BUTTON_VIEW_MODEL_STYLE_MONO",
+                            "title": "Cancel",
+                            "type": "BUTTON_VIEW_MODEL_TYPE_OUTLINE"
+                           }
+                          },
+                          "shouldHideDivider": true
+                         }
+                        },
+                        "formId": "PLplaylist0001",
+                        "header": {
+                         "dialogHeaderViewModel": {
+                          "headline": {
+                           "content": "Make your playlist shareable"
+                          }
+                         }
+                        }
+                       }
+                      }
+                     },
+                     "removeDefaultPadding": true
+                    }
+                   },
+                   "text": {
+                    "runs": [
+                     {
+                      "text": "Share"
+                     }
+                    ]
+                   }
+                  }
+                 },
+                 {
+                  "menuNavigationItemRenderer": {
+                   "icon": {
+                    "iconType": "DELETE"
+                   },
+                   "navigationEndpoint": {
+                    "confirmDialogEndpoint": {
+                     "content": {
+                      "confirmDialogRenderer": {
+                       "cancelButton": {
+                        "buttonRenderer": {
+                         "isDisabled": false,
+                         "size": "SIZE_DEFAULT",
+                         "style": "STYLE_LIGHT_TEXT",
+                         "text": {
+                          "runs": [
+                           {
+                            "text": "Cancel"
+                           }
+                          ]
+                         }
+                        }
+                       },
+                       "confirmButton": {
+                        "buttonRenderer": {
+                         "isDisabled": false,
+                         "serviceEndpoint": {
+                          "deletePlaylistEndpoint": {
+                           "playlistId": "PLplaylist0001"
+                          }
+                         },
+                         "size": "SIZE_DEFAULT",
+                         "style": "STYLE_LIGHT_TEXT",
+                         "text": {
+                          "runs": [
+                           {
+                            "text": "Delete"
+                           }
+                          ]
+                         }
+                        }
+                       },
+                       "dialogMessages": [
+                        {
+                         "runs": [
+                          {
+                           "text": "Are you sure you want to delete this playlist?"
+                          }
+                         ]
+                        }
+                       ],
+                       "title": {
+                        "runs": [
+                         {
+                          "text": "Delete playlist"
+                         }
+                        ]
+                       }
+                      }
+                     }
+                    }
+                   },
+                   "text": {
+                    "runs": [
+                     {
+                      "text": "Delete playlist"
+                     }
+                    ]
+                   }
+                  }
+                 },
+                 {
+                  "toggleMenuServiceItemRenderer": {
+                   "defaultIcon": {
+                    "iconType": "KEEP"
+                   },
+                   "defaultServiceEndpoint": {
+                    "feedbackEndpoint": {
+                     "feedbackToken": "SCRUBBED_TOKEN_14"
+                    }
+                   },
+                   "defaultText": {
+                    "runs": [
+                     {
+                      "text": "Pin to Listen again"
+                     }
+                    ]
+                   },
+                   "toggledIcon": {
+                    "iconType": "KEEP_OFF"
+                   },
+                   "toggledServiceEndpoint": {
+                    "feedbackEndpoint": {
+                     "feedbackToken": "SCRUBBED_TOKEN_15"
+                    }
+                   },
+                   "toggledText": {
+                    "runs": [
+                     {
+                      "text": "Unpin from Listen again"
+                     }
+                    ]
+                   }
+                  }
+                 }
+                ]
+               }
+              }
+             ],
+             "facepile": {
+              "avatarStackViewModel": {
+               "avatars": [
+                {
+                 "avatarViewModel": {
+                  "avatarImageSize": "AVATAR_SIZE_XS",
+                  "image": {
+                   "processor": {
+                    "borderImageProcessor": {
+                     "circular": true
+                    }
+                   },
+                   "sources": [
+                    {
+                     "url": "https://lh3.googleusercontent.com/placeholder=s48-c-k-c0x00000000-no-cc-rj-rp"
+                    }
+                   ]
+                  }
+                 }
+                }
+               ],
+               "rendererContext": {
+                "accessibilityContext": {
+                 "label": "Account Name"
+                },
+                "commandContext": {
+                 "onTap": {
+                  "innertubeCommand": {
+                   "browseEndpoint": {
+                    "browseEndpointContextSupportedConfigs": {
+                     "browseEndpointContextMusicConfig": {
+                      "pageType": "MUSIC_PAGE_TYPE_USER_CHANNEL"
+                     }
+                    },
+                    "browseId": "UCchannel000000000000004"
+                   }
+                  }
+                 }
+                }
+               },
+               "text": {
+                "content": "Account Name"
+               }
+              }
+             },
+             "secondSubtitle": {
+              "runs": [
+               {
+                "text": "10 tracks"
+               },
+               {
+                "text": " • "
+               },
+               {
+                "text": "50 minutes"
+               }
+              ]
+             },
+             "subtitle": {
+              "runs": [
+               {
+                "text": "Playlist"
+               },
+               {
+                "text": " • "
+               },
+               {
+                "text": "Private"
+               },
+               {
+                "text": " • "
+               },
+               {
+                "text": "2026"
+               }
+              ]
+             },
+             "thumbnail": {
+              "musicThumbnailRenderer": {
+               "thumbnail": {
+                "thumbnails": [
+                 {
+                  "height": 192,
+                  "url": "https://lh3.googleusercontent.com/placeholder=s192",
+                  "width": 192
+                 },
+                 {
+                  "height": 576,
+                  "url": "https://lh3.googleusercontent.com/placeholder=s576",
+                  "width": 576
+                 },
+                 {
+                  "height": 1200,
+                  "url": "https://lh3.googleusercontent.com/placeholder=s1200",
+                  "width": 1200
+                 }
+                ]
+               },
+               "thumbnailCrop": "MUSIC_THUMBNAIL_CROP_UNSPECIFIED",
+               "thumbnailScale": "MUSIC_THUMBNAIL_SCALE_UNSPECIFIED"
+              }
+             },
+             "thumbnailEditButton": {
+              "buttonRenderer": {
+               "accessibilityData": {
+                "accessibilityData": {
+                 "label": "Edit thumbnail"
+                }
+               },
+               "command": {
+                "commandExecutorCommand": {
+                 "commands": [
+                  {
+                   "openPopupAction": {
+                    "popup": {
+                     "imageEditorRenderer": {
+                      "bottomLeftCornerImageCropAriaLabel": "Bottom left corner of image crop",
+                      "bottomRightCornerImageCropAriaLabel": "Bottom right corner of image crop",
+                      "cancelButton": {
+                       "buttonRenderer": {
+                        "isDisabled": false,
+                        "style": "STYLE_DEFAULT",
+                        "text": {
+                         "simpleText": "Cancel"
+                        }
+                       }
+                      },
+                      "genericImageLoadErrorMessage": {
+                       "runs": [
+                        {
+                         "text": "Failed to load the image. Please select another one"
+                        }
+                       ]
+                      },
+                      "imageDimensionErrorMessage": {
+                       "runs": [
+                        {
+                         "text": "Images must be at least "
+                        },
+                        {
+                         "text": "360"
+                        },
+                        {
+                         "text": " x "
+                        },
+                        {
+                         "text": "360"
+                        },
+                        {
+                         "text": " pixels"
+                        }
+                       ]
+                      },
+                      "imageRatio": 1,
+                      "imageSizeErrorMessage": {
+                       "runs": [
+                        {
+                         "text": "Try adding a file that's "
+                        },
+                        {
+                         "text": "15"
+                        },
+                        {
+                         "text": "MB or smaller"
+                        }
+                       ]
+                      },
+                      "imageType": "IMAGE_TYPE_PLAYLIST_THUMBNAIL",
+                      "minImageCropWidth": 360,
+                      "onUploadEndpoint": {
+                       "playlistEditEndpoint": {
+                        "actions": [
+                         {
+                          "action": "ACTION_SET_CUSTOM_THUMBNAIL",
+                          "addedCustomThumbnail": {
+                           "imageKey": {
+                            "name": "studio_square_thumbnail",
+                            "type": "PLAYLIST_IMAGE_TYPE_CUSTOM_THUMBNAIL"
+                           }
+                          }
+                         }
+                        ],
+                        "playlistId": "PLplaylist0001"
+                       }
+                      },
+                      "title": {
+                       "runs": [
+                        {
+                         "text": "Edit Thumbnail"
+                        }
+                       ]
+                      },
+                      "topLeftCornerImageCropAriaLabel": "Top left corner of image crop",
+                      "topRightCornerImageCropAriaLabel": "Top right corner of image crop",
+                      "updateButton": {
+                       "buttonRenderer": {
+                        "command": {
+                         "commandExecutorCommand": {
+                          "commands": [
+                           {
+                            "signalServiceEndpoint": {
+                             "actions": [
+                              {
+                               "uploadImageToScottyCommand": {
+                                "scottyUploadUrl": "https://music.youtube.com/playlist_image_upload/playlist_custom_thumbnail"
+                               }
+                              }
+                             ],
+                             "signal": "CLIENT_SIGNAL"
+                            }
+                           }
+                          ]
+                         }
+                        },
+                        "isDisabled": false,
+                        "style": "STYLE_DEFAULT",
+                        "text": {
+                         "simpleText": "Done"
+                        }
+                       }
+                      },
+                      "uploadErrorMessage": {
+                       "runs": [
+                        {
+                         "text": "Failed to upload the image"
+                        }
+                       ]
+                      }
+                     }
+                    },
+                    "popupType": "MODAL"
+                   }
+                  }
+                 ]
+                }
+               },
+               "icon": {
+                "iconType": "EDIT"
+               },
+               "isDisabled": false,
+               "style": "STYLE_DEFAULT"
+              }
+             },
+             "title": {
+              "runs": [
+               {
+                "text": "Night Drive"
+               }
+              ]
+             }
+            }
+           },
+           "playlistId": "PLplaylist0001"
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   ]
+  }
+ }
+}

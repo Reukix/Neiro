@@ -1,0 +1,626 @@
+{
+ "contents": [
+  {
+   "searchSuggestionsSectionRenderer": {
+    "contents": [
+     {
+      "searchSuggestionRenderer": {
+       "navigationEndpoint": {
+        "searchEndpoint": {
+         "query": "marshmello"
+        }
+       },
+       "suggestion": {
+        "runs": [
+         {
+          "bold": true,
+          "text": "marsh"
+         },
+         {
+          "text": "mello"
+         }
+        ]
+       },
+       "icon": {
+        "iconType": "SEARCH"
+       }
+      }
+     },
+     {
+      "searchSuggestionRenderer": {
+       "suggestion": {
+        "runs": [
+         {
+          "bold": true,
+          "text": "marsh"
+         }
+        ]
+       },
+       "icon": {
+        "iconType": "SEARCH"
+       },
+       "navigationEndpoint": {
+        "searchEndpoint": {
+         "query": "marsh"
+        }
+       }
+      }
+     },
+     {
+      "searchSuggestionRenderer": {
+       "suggestion": {
+        "runs": [
+         {
+          "bold": true,
+          "text": "marsh"
+         },
+         {
+          "text": "mallow"
+         }
+        ]
+       },
+       "icon": {
+        "iconType": "SEARCH"
+       },
+       "navigationEndpoint": {
+        "searchEndpoint": {
+         "query": "marshmallow"
+        }
+       }
+      }
+     },
+     {
+      "searchSuggestionRenderer": {
+       "suggestion": {
+        "runs": [
+         {
+          "bold": true,
+          "text": "marsh"
+         },
+         {
+          "text": "mello alone"
+         }
+        ]
+       },
+       "icon": {
+        "iconType": "SEARCH"
+       },
+       "navigationEndpoint": {
+        "searchEndpoint": {
+         "query": "marshmello alone"
+        }
+       }
+      }
+     },
+     {
+      "searchSuggestionRenderer": {
+       "suggestion": {
+        "runs": [
+         {
+          "bold": true,
+          "text": "marsh"
+         },
+         {
+          "text": " home"
+         }
+        ]
+       },
+       "icon": {
+        "iconType": "SEARCH"
+       },
+       "navigationEndpoint": {
+        "searchEndpoint": {
+         "query": "marsh home"
+        }
+       }
+      }
+     },
+     {
+      "searchSuggestionRenderer": {
+       "suggestion": {
+        "runs": [
+         {
+          "bold": true,
+          "text": "marsh"
+         },
+         {
+          "text": "mallow song"
+         }
+        ]
+       },
+       "icon": {
+        "iconType": "SEARCH"
+       },
+       "navigationEndpoint": {
+        "searchEndpoint": {
+         "query": "marshmallow song"
+        }
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "searchSuggestionsSectionRenderer": {
+    "contents": [
+     {
+      "musicResponsiveListItemRenderer": {
+       "thumbnail": {
+        "musicThumbnailRenderer": {
+         "thumbnail": {
+          "thumbnails": [
+           {
+            "width": 60,
+            "height": 60,
+            "url": "https://yt3.googleusercontent.com/FgXNumEMez1nb_08prkNDaGnKChcoTsxfe3dLBQ1bZoDFQ4X1pBnoTbZLeP28dWKkWYxOerVnamKag=w60-h60-p-l90-rj"
+           },
+           {
+            "width": 120,
+            "height": 120,
+            "url": "https://yt3.googleusercontent.com/FgXNumEMez1nb_08prkNDaGnKChcoTsxfe3dLBQ1bZoDFQ4X1pBnoTbZLeP28dWKkWYxOerVnamKag=w120-h120-p-l90-rj"
+           }
+          ]
+         },
+         "thumbnailScale": "MUSIC_THUMBNAIL_SCALE_ASPECT_FILL",
+         "thumbnailCrop": "MUSIC_THUMBNAIL_CROP_CIRCLE"
+        }
+       },
+       "navigationEndpoint": {
+        "browseEndpoint": {
+         "browseEndpointContextSupportedConfigs": {
+          "browseEndpointContextMusicConfig": {
+           "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+          }
+         },
+         "browseId": "UCrxpwXq8wCTskOQq5d_KoqQ"
+        }
+       },
+       "itemHeight": "MUSIC_RESPONSIVE_LIST_ITEM_HEIGHT_MEDIUM",
+       "flexColumns": [
+        {
+         "musicResponsiveListItemFlexColumnRenderer": {
+          "text": {
+           "runs": [
+            {
+             "text": "Marshmello"
+            }
+           ]
+          },
+          "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_HIGH"
+         }
+        },
+        {
+         "musicResponsiveListItemFlexColumnRenderer": {
+          "text": {
+           "runs": [
+            {
+             "text": "104M monthly audience"
+            }
+           ]
+          },
+          "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_HIGH"
+         }
+        }
+       ],
+       "flexColumnDisplayStyle": "MUSIC_RESPONSIVE_LIST_ITEM_FLEX_COLUMN_DISPLAY_STYLE_TWO_LINE_STACK"
+      }
+     },
+     {
+      "musicResponsiveListItemRenderer": {
+       "thumbnail": {
+        "musicThumbnailRenderer": {
+         "thumbnailScale": "MUSIC_THUMBNAIL_SCALE_ASPECT_FILL",
+         "thumbnail": {
+          "thumbnails": [
+           {
+            "height": 60,
+            "width": 60,
+            "url": "https://yt3.googleusercontent.com/bP7LEcHgKJjbXF36TGmiQaG-c3CSUV6SjpDiHSYSV1d0JXs8VHURGFy8EJlWWLxevhk4yYsG9g=w60-h60-l90-rj"
+           },
+           {
+            "height": 120,
+            "width": 120,
+            "url": "https://yt3.googleusercontent.com/bP7LEcHgKJjbXF36TGmiQaG-c3CSUV6SjpDiHSYSV1d0JXs8VHURGFy8EJlWWLxevhk4yYsG9g=w120-h120-l90-rj"
+           }
+          ]
+         },
+         "thumbnailCrop": "MUSIC_THUMBNAIL_CROP_CIRCLE"
+        }
+       },
+       "navigationEndpoint": {
+        "browseEndpoint": {
+         "browseId": "UCXH-97suh6oj6H0OwtOi9DA",
+         "browseEndpointContextSupportedConfigs": {
+          "browseEndpointContextMusicConfig": {
+           "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+          }
+         }
+        }
+       },
+       "itemHeight": "MUSIC_RESPONSIVE_LIST_ITEM_HEIGHT_MEDIUM",
+       "flexColumns": [
+        {
+         "musicResponsiveListItemFlexColumnRenderer": {
+          "text": {
+           "runs": [
+            {
+             "text": "Marsh"
+            }
+           ]
+          },
+          "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_HIGH"
+         }
+        },
+        {
+         "musicResponsiveListItemFlexColumnRenderer": {
+          "text": {
+           "runs": [
+            {
+             "text": "1.46M monthly audience"
+            }
+           ]
+          },
+          "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_HIGH"
+         }
+        }
+       ],
+       "flexColumnDisplayStyle": "MUSIC_RESPONSIVE_LIST_ITEM_FLEX_COLUMN_DISPLAY_STYLE_TWO_LINE_STACK"
+      }
+     },
+     {
+      "musicResponsiveListItemRenderer": {
+       "thumbnail": {
+        "musicThumbnailRenderer": {
+         "thumbnailScale": "MUSIC_THUMBNAIL_SCALE_ASPECT_FIT",
+         "thumbnail": {
+          "thumbnails": [
+           {
+            "height": 60,
+            "url": "https://yt3.googleusercontent.com/R7aJpDnoCyYHvldkDBMuqygTMa5amQuouEG06s6jAbK7jTaXeSSUVJwWQY694DuGyd5lOkjHpyeYFiU=w60-h60-l90-rj",
+            "width": 60
+           },
+           {
+            "height": 120,
+            "url": "https://yt3.googleusercontent.com/R7aJpDnoCyYHvldkDBMuqygTMa5amQuouEG06s6jAbK7jTaXeSSUVJwWQY694DuGyd5lOkjHpyeYFiU=w120-h120-l90-rj",
+            "width": 120
+           }
+          ]
+         },
+         "thumbnailCrop": "MUSIC_THUMBNAIL_CROP_UNSPECIFIED"
+        }
+       },
+       "navigationEndpoint": {
+        "watchEndpoint": {
+         "videoId": "OBs1Fb8adGQ",
+         "watchEndpointMusicSupportedConfigs": {
+          "watchEndpointMusicConfig": {
+           "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+          }
+         }
+        }
+       },
+       "flexColumns": [
+        {
+         "musicResponsiveListItemFlexColumnRenderer": {
+          "text": {
+           "runs": [
+            {
+             "navigationEndpoint": {
+              "watchEndpoint": {
+               "watchEndpointMusicSupportedConfigs": {
+                "watchEndpointMusicConfig": {
+                 "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+                }
+               },
+               "videoId": "OBs1Fb8adGQ"
+              }
+             },
+             "text": "Alone"
+            }
+           ]
+          },
+          "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_HIGH"
+         }
+        },
+        {
+         "musicResponsiveListItemFlexColumnRenderer": {
+          "text": {
+           "runs": [
+            {
+             "text": "Song"
+            },
+            {
+             "text": " • "
+            },
+            {
+             "navigationEndpoint": {
+              "browseEndpoint": {
+               "browseEndpointContextSupportedConfigs": {
+                "browseEndpointContextMusicConfig": {
+                 "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                }
+               },
+               "browseId": "UCrxpwXq8wCTskOQq5d_KoqQ"
+              }
+             },
+             "text": "Marshmello"
+            },
+            {
+             "text": " • "
+            },
+            {
+             "text": "108M plays"
+            }
+           ],
+           "accessibility": {
+            "accessibilityData": {
+             "label": "Song • Marshmello • 108 million plays"
+            }
+           }
+          },
+          "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_HIGH"
+         }
+        },
+        {
+         "musicResponsiveListItemFlexColumnRenderer": {
+          "text": {
+           "runs": [
+            {
+             "navigationEndpoint": {
+              "browseEndpoint": {
+               "browseEndpointContextSupportedConfigs": {
+                "browseEndpointContextMusicConfig": {
+                 "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+                }
+               },
+               "browseId": "MPREb_bC5zlIyg6gS"
+              }
+             },
+             "text": "Alone"
+            }
+           ]
+          },
+          "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_MEDIUM"
+         }
+        }
+       ],
+       "overlay": {
+        "musicItemThumbnailOverlayRenderer": {
+         "content": {
+          "musicPlayButtonRenderer": {
+           "pauseIcon": {
+            "iconType": "PAUSE"
+           },
+           "playingIcon": {
+            "iconType": "VOLUME_UP"
+           },
+           "playNavigationEndpoint": {
+            "watchEndpoint": {
+             "watchEndpointMusicSupportedConfigs": {
+              "watchEndpointMusicConfig": {
+               "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+              }
+             },
+             "videoId": "OBs1Fb8adGQ"
+            }
+           },
+           "playIcon": {
+            "iconType": "PLAY_ARROW"
+           },
+           "rippleTarget": "MUSIC_PLAY_BUTTON_RIPPLE_TARGET_SELF",
+           "accessibilityPlayData": {
+            "accessibilityData": {
+             "label": "Play Alone - Marshmello"
+            }
+           },
+           "accessibilityPauseData": {
+            "accessibilityData": {
+             "label": "Pause Alone - Marshmello"
+            }
+           },
+           "activeBackgroundColor": 0,
+           "iconLoadingColor": 0,
+           "iconColor": 4294967295,
+           "activeScaleFactor": 1,
+           "loadingIndicatorColor": 14745645,
+           "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_SMALL",
+           "backgroundColor": 0
+          }
+         },
+         "contentPosition": "MUSIC_ITEM_THUMBNAIL_OVERLAY_CONTENT_POSITION_CENTERED",
+         "displayStyle": "MUSIC_ITEM_THUMBNAIL_OVERLAY_DISPLAY_STYLE_PERSISTENT",
+         "background": {
+          "verticalGradient": {
+           "gradientLayerColors": [
+            "3422552064",
+            "3422552064"
+           ]
+          }
+         }
+        }
+       },
+       "playlistItemData": {
+        "videoId": "OBs1Fb8adGQ"
+       },
+       "flexColumnDisplayStyle": "MUSIC_RESPONSIVE_LIST_ITEM_FLEX_COLUMN_DISPLAY_STYLE_TWO_LINE_STACK"
+      }
+     },
+     {
+      "musicResponsiveListItemRenderer": {
+       "thumbnail": {
+        "musicThumbnailRenderer": {
+         "thumbnailScale": "MUSIC_THUMBNAIL_SCALE_ASPECT_FIT",
+         "thumbnail": {
+          "thumbnails": [
+           {
+            "height": 225,
+            "width": 400,
+            "url": "https://i.ytimg.com/vi/5pJK0bmEn6Q/sddefault.jpg?sqp=-oaymwEWCJADEOEBIAQqCghqEJQEGHgg6AJIWg&rs=AOn4CLBKK2bSVU7AZI1yRxja5r0vXTiawQ"
+           }
+          ]
+         },
+         "thumbnailCrop": "MUSIC_THUMBNAIL_CROP_UNSPECIFIED"
+        }
+       },
+       "navigationEndpoint": {
+        "watchEndpoint": {
+         "watchEndpointMusicSupportedConfigs": {
+          "watchEndpointMusicConfig": {
+           "musicVideoType": "MUSIC_VIDEO_TYPE_OFFICIAL_SOURCE_MUSIC"
+          }
+         },
+         "videoId": "5pJK0bmEn6Q"
+        }
+       },
+       "flexColumns": [
+        {
+         "musicResponsiveListItemFlexColumnRenderer": {
+          "text": {
+           "runs": [
+            {
+             "text": "Marsh DJ Set - Live From Hotel Californian, Santa Barbara",
+             "navigationEndpoint": {
+              "watchEndpoint": {
+               "watchEndpointMusicSupportedConfigs": {
+                "watchEndpointMusicConfig": {
+                 "musicVideoType": "MUSIC_VIDEO_TYPE_OFFICIAL_SOURCE_MUSIC"
+                }
+               },
+               "videoId": "5pJK0bmEn6Q"
+              }
+             }
+            }
+           ]
+          },
+          "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_HIGH"
+         }
+        },
+        {
+         "musicResponsiveListItemFlexColumnRenderer": {
+          "text": {
+           "accessibility": {
+            "accessibilityData": {
+             "label": "Video • Nox Vahn & Marsh • 1.5 million views"
+            }
+           },
+           "runs": [
+            {
+             "text": "Video"
+            },
+            {
+             "text": " • "
+            },
+            {
+             "text": "Nox Vahn",
+             "navigationEndpoint": {
+              "browseEndpoint": {
+               "browseEndpointContextSupportedConfigs": {
+                "browseEndpointContextMusicConfig": {
+                 "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                }
+               },
+               "browseId": "UCb60kvC5xiU3T4IvxwOMezQ"
+              }
+             }
+            },
+            {
+             "text": " & "
+            },
+            {
+             "text": "Marsh",
+             "navigationEndpoint": {
+              "browseEndpoint": {
+               "browseEndpointContextSupportedConfigs": {
+                "browseEndpointContextMusicConfig": {
+                 "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                }
+               },
+               "browseId": "UCXH-97suh6oj6H0OwtOi9DA"
+              }
+             }
+            },
+            {
+             "text": " • "
+            },
+            {
+             "text": "1.5M views"
+            }
+           ]
+          },
+          "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_HIGH"
+         }
+        },
+        {
+         "musicResponsiveListItemFlexColumnRenderer": {
+          "text": {},
+          "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_MEDIUM"
+         }
+        }
+       ],
+       "overlay": {
+        "musicItemThumbnailOverlayRenderer": {
+         "content": {
+          "musicPlayButtonRenderer": {
+           "pauseIcon": {
+            "iconType": "PAUSE"
+           },
+           "playingIcon": {
+            "iconType": "VOLUME_UP"
+           },
+           "playNavigationEndpoint": {
+            "watchEndpoint": {
+             "watchEndpointMusicSupportedConfigs": {
+              "watchEndpointMusicConfig": {
+               "musicVideoType": "MUSIC_VIDEO_TYPE_OFFICIAL_SOURCE_MUSIC"
+              }
+             },
+             "videoId": "5pJK0bmEn6Q"
+            }
+           },
+           "playIcon": {
+            "iconType": "PLAY_ARROW"
+           },
+           "activeBackgroundColor": 0,
+           "accessibilityPlayData": {
+            "accessibilityData": {
+             "label": "Play Marsh DJ Set - Live From Hotel Californian, Santa Barbara - Nox Vahn"
+            }
+           },
+           "accessibilityPauseData": {
+            "accessibilityData": {
+             "label": "Pause Marsh DJ Set - Live From Hotel Californian, Santa Barbara - Nox Vahn"
+            }
+           },
+           "rippleTarget": "MUSIC_PLAY_BUTTON_RIPPLE_TARGET_SELF",
+           "iconLoadingColor": 0,
+           "backgroundColor": 0,
+           "iconColor": 4294967295,
+           "loadingIndicatorColor": 14745645,
+           "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_SMALL",
+           "activeScaleFactor": 1
+          }
+         },
+         "background": {
+          "verticalGradient": {
+           "gradientLayerColors": [
+            "3422552064",
+            "3422552064"
+           ]
+          }
+         },
+         "displayStyle": "MUSIC_ITEM_THUMBNAIL_OVERLAY_DISPLAY_STYLE_PERSISTENT",
+         "contentPosition": "MUSIC_ITEM_THUMBNAIL_OVERLAY_CONTENT_POSITION_CENTERED"
+        }
+       },
+       "playlistItemData": {
+        "videoId": "5pJK0bmEn6Q"
+       },
+       "flexColumnDisplayStyle": "MUSIC_RESPONSIVE_LIST_ITEM_FLEX_COLUMN_DISPLAY_STYLE_TWO_LINE_STACK"
+      }
+     }
+    ]
+   }
+  }
+ ]
+}

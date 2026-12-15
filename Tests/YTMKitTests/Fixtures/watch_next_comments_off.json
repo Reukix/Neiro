@@ -1,0 +1,82 @@
+{
+ "contents": {
+  "singleColumnMusicWatchNextResultsRenderer": {
+   "tabbedRenderer": {
+    "watchNextTabbedResultsRenderer": {
+     "tabs": [
+      {
+       "tabRenderer": {
+        "title": "Up next",
+        "content": {},
+        "trackingParams": "CBYQlZ0JGAUiEwjOgbyWwcqYAxURcZ0JHYADArc="
+       }
+      },
+      {
+       "tabRenderer": {
+        "endpoint": {
+         "clickTrackingParams": "CBUQpLQFGAYiEwjOgbyWwcqYAxURcZ0JHYADArfKAQSVSrpN",
+         "browseEndpoint": {
+          "browseId": "MPLYt_UqMBBEONHOt",
+          "browseEndpointContextSupportedConfigs": {
+           "browseEndpointContextMusicConfig": {
+            "pageType": "MUSIC_PAGE_TYPE_TRACK_LYRICS"
+           }
+          }
+         }
+        },
+        "title": "Lyrics",
+        "trackingParams": "CBUQpLQFGAYiEwjOgbyWwcqYAxURcZ0JHYADArc="
+       }
+      },
+      {
+       "tabRenderer": {
+        "title": "Comments",
+        "content": {
+         "messageRenderer": {
+          "text": {
+           "runs": [
+            {
+             "text": "Comments are turned off. "
+            },
+            {
+             "text": "Learn more",
+             "navigationEndpoint": {
+              "clickTrackingParams": "CBQQljsiEwjOgbyWwcqYAxURcZ0JHYADArfKAQSVSrpN",
+              "urlEndpoint": {
+               "url": "https://support.google.com/youtube/answer/9706180?hl=en",
+               "target": "TARGET_NEW_WINDOW"
+              }
+             }
+            }
+           ]
+          },
+          "trackingParams": "CBQQljsiEwjOgbyWwcqYAxURcZ0JHYADArc="
+         }
+        },
+        "trackingParams": "CBMQpYARGAciEwjOgbyWwcqYAxURcZ0JHYADArc=",
+        "unselectable": true
+       }
+      },
+      {
+       "tabRenderer": {
+        "endpoint": {
+         "clickTrackingParams": "CBIQlM0FGAgiEwjOgbyWwcqYAxURcZ0JHYADArfKAQSVSrpN",
+         "browseEndpoint": {
+          "browseId": "MPTRt_UqMBBEONHOt",
+          "browseEndpointContextSupportedConfigs": {
+           "browseEndpointContextMusicConfig": {
+            "pageType": "MUSIC_PAGE_TYPE_TRACK_RELATED"
+           }
+          }
+         }
+        },
+        "title": "Related",
+        "trackingParams": "CBIQlM0FGAgiEwjOgbyWwcqYAxURcZ0JHYADArc="
+       }
+      }
+     ]
+    }
+   }
+  }
+ }
+}

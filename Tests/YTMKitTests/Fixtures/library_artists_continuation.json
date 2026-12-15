@@ -1,0 +1,155 @@
+{
+ "continuationContents": {
+  "musicShelfContinuation": {
+   "autoReloadWhenEmpty": false,
+   "contents": [
+    {
+     "musicResponsiveListItemRenderer": {
+      "flexColumnDisplayStyle": "MUSIC_RESPONSIVE_LIST_ITEM_FLEX_COLUMN_DISPLAY_STYLE_TWO_LINE_STACK",
+      "flexColumns": [
+       {
+        "musicResponsiveListItemFlexColumnRenderer": {
+         "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_HIGH",
+         "text": {
+          "runs": [
+           {
+            "text": "Artist One"
+           }
+          ]
+         }
+        }
+       },
+       {
+        "musicResponsiveListItemFlexColumnRenderer": {
+         "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_HIGH",
+         "text": {
+          "accessibility": {
+           "accessibilityData": {
+            "label": "10 songs"
+           }
+          },
+          "runs": [
+           {
+            "text": "10 songs"
+           }
+          ]
+         }
+        }
+       }
+      ],
+      "itemHeight": "MUSIC_RESPONSIVE_LIST_ITEM_HEIGHT_TALL",
+      "navigationEndpoint": {
+       "browseEndpoint": {
+        "browseEndpointContextSupportedConfigs": {
+         "browseEndpointContextMusicConfig": {
+          "pageType": "MUSIC_PAGE_TYPE_LIBRARY_ARTIST"
+         }
+        },
+        "browseId": "MPLAUCfixture1"
+       }
+      },
+      "thumbnail": {
+       "musicThumbnailRenderer": {
+        "thumbnail": {
+         "thumbnails": [
+          {
+           "height": 60,
+           "url": "https://lh3.googleusercontent.com/fixture=w226-h226",
+           "width": 60
+          },
+          {
+           "height": 120,
+           "url": "https://lh3.googleusercontent.com/fixture=w226-h226",
+           "width": 120
+          }
+         ]
+        },
+        "thumbnailCrop": "MUSIC_THUMBNAIL_CROP_CIRCLE",
+        "thumbnailScale": "MUSIC_THUMBNAIL_SCALE_ASPECT_FILL"
+       }
+      }
+     }
+    },
+    {
+     "musicResponsiveListItemRenderer": {
+      "flexColumnDisplayStyle": "MUSIC_RESPONSIVE_LIST_ITEM_FLEX_COLUMN_DISPLAY_STYLE_TWO_LINE_STACK",
+      "flexColumns": [
+       {
+        "musicResponsiveListItemFlexColumnRenderer": {
+         "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_HIGH",
+         "text": {
+          "runs": [
+           {
+            "text": "Artist Two"
+           }
+          ]
+         }
+        }
+       },
+       {
+        "musicResponsiveListItemFlexColumnRenderer": {
+         "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_HIGH",
+         "text": {
+          "accessibility": {
+           "accessibilityData": {
+            "label": "20 songs"
+           }
+          },
+          "runs": [
+           {
+            "text": "20 songs"
+           }
+          ]
+         }
+        }
+       }
+      ],
+      "itemHeight": "MUSIC_RESPONSIVE_LIST_ITEM_HEIGHT_TALL",
+      "navigationEndpoint": {
+       "browseEndpoint": {
+        "browseEndpointContextSupportedConfigs": {
+         "browseEndpointContextMusicConfig": {
+          "pageType": "MUSIC_PAGE_TYPE_LIBRARY_ARTIST"
+         }
+        },
+        "browseId": "MPLAUCfixture2"
+       }
+      },
+      "thumbnail": {
+       "musicThumbnailRenderer": {
+        "thumbnail": {
+         "thumbnails": [
+          {
+           "height": 60,
+           "url": "https://lh3.googleusercontent.com/fixture=w226-h226",
+           "width": 60
+          },
+          {
+           "height": 120,
+           "url": "https://lh3.googleusercontent.com/fixture=w226-h226",
+           "width": 120
+          }
+         ]
+        },
+        "thumbnailCrop": "MUSIC_THUMBNAIL_CROP_CIRCLE",
+        "thumbnailScale": "MUSIC_THUMBNAIL_SCALE_ASPECT_FILL"
+       }
+      }
+     }
+    }
+   ],
+   "continuations": [
+    {
+     "nextContinuationData": {
+      "continuation": "SCRUBBED_CONTINUATION_TOKEN"
+     }
+    }
+   ],
+   "shelfDivider": {
+    "musicShelfDividerRenderer": {
+     "hidden": true
+    }
+   }
+  }
+ }
+}

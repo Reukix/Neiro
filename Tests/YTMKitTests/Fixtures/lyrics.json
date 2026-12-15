@@ -1,0 +1,28 @@
+{
+ "contents": {
+  "sectionListRenderer": {
+   "contents": [
+    {
+     "musicDescriptionShelfRenderer": {
+      "description": {
+       "runs": [
+        {
+         "text": "[Lyric line 1]\n[Lyric line 2]\n[Lyric line 3]\n\n[Lyric line 4]\n[Lyric line 5]\n[Lyric line 6]"
+        }
+       ]
+      },
+      "maxCollapsedLines": 0,
+      "maxExpandedLines": 0,
+      "footer": {
+       "runs": [
+        {
+         "text": "Source: Musixmatch"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ }
+}

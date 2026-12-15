@@ -1,0 +1,462 @@
+{
+ "actions": [
+  {
+   "getMultiPageMenuAction": {
+    "menu": {
+     "multiPageMenuRenderer": {
+      "footer": {
+       "multiPageMenuSectionRenderer": {
+        "items": [
+         {
+          "compactLinkRenderer": {
+           "icon": {
+            "iconType": "PERSON_ADD"
+           },
+           "navigationEndpoint": {
+            "urlEndpoint": {
+             "url": "https://accounts.google.com/AddSession?continue=https%3A%2F%2Fmusic.youtube.com%2F"
+            }
+           },
+           "style": "COMPACT_LINK_STYLE_TYPE_ACCOUNT_SWITCHER_FOOTER",
+           "title": {
+            "runs": [
+             {
+              "text": "Add account"
+             }
+            ]
+           }
+          }
+         },
+         {
+          "compactLinkRenderer": {
+           "icon": {
+            "iconType": "EXIT_TO_APP"
+           },
+           "navigationEndpoint": {
+            "signOutEndpoint": {
+             "hack": true
+            }
+           },
+           "style": "COMPACT_LINK_STYLE_TYPE_ACCOUNT_SWITCHER_FOOTER",
+           "title": {
+            "runs": [
+             {
+              "text": "Sign out"
+             }
+            ]
+           }
+          }
+         }
+        ]
+       }
+      },
+      "header": {
+       "simpleMenuHeaderRenderer": {
+        "backButton": {
+         "buttonRenderer": {
+          "accessibility": {
+           "label": "Back"
+          },
+          "accessibilityData": {
+           "accessibilityData": {
+            "label": "Back"
+           }
+          },
+          "icon": {
+           "iconType": "BACK"
+          },
+          "isDisabled": false,
+          "size": "SIZE_DEFAULT",
+          "style": "STYLE_BLACK"
+         }
+        },
+        "title": {
+         "runs": [
+          {
+           "text": "Accounts"
+          }
+         ]
+        }
+       }
+      },
+      "sections": [
+       {
+        "accountSectionListRenderer": {
+         "contents": [
+          {
+           "accountItemSectionRenderer": {
+            "contents": [
+             {
+              "accountItem": {
+               "accountByline": {
+                "runs": [
+                 {
+                  "text": "@ada"
+                 }
+                ]
+               },
+               "accountLogDirectiveInts": [
+                3,
+                9
+               ],
+               "accountName": {
+                "runs": [
+                 {
+                  "text": "Ada Example"
+                 }
+                ]
+               },
+               "accountPhoto": {
+                "thumbnails": [
+                 {
+                  "height": 48,
+                  "url": "https://yt3.ggpht.com/example-0=s108-c-k-c0x00ffffff-no-rj",
+                  "width": 48
+                 }
+                ]
+               },
+               "channelHandle": {
+                "runs": [
+                 {
+                  "text": "@ada"
+                 }
+                ]
+               },
+               "hasChannel": true,
+               "isDisabled": false,
+               "isSelected": true,
+               "mobileBanner": {
+                "thumbnails": [
+                 {
+                  "height": 88,
+                  "url": "https://yt3.googleusercontent.com/example-banner-0=w320-fcrop64=1,00000000ffffffff-k-c0xffffffff-no-nd-rj",
+                  "width": 320
+                 },
+                 {
+                  "height": 175,
+                  "url": "https://yt3.googleusercontent.com/example-banner-0=w640-fcrop64=1,00000000ffffffff-k-c0xffffffff-no-nd-rj",
+                  "width": 640
+                 },
+                 {
+                  "height": 263,
+                  "url": "https://yt3.googleusercontent.com/example-banner-0=w960-fcrop64=1,00000000ffffffff-k-c0xffffffff-no-nd-rj",
+                  "width": 960
+                 },
+                 {
+                  "height": 351,
+                  "url": "https://yt3.googleusercontent.com/example-banner-0=w1280-fcrop64=1,00000000ffffffff-k-c0xffffffff-no-nd-rj",
+                  "width": 1280
+                 },
+                 {
+                  "height": 395,
+                  "url": "https://yt3.googleusercontent.com/example-banner-0=w1440-fcrop64=1,00000000ffffffff-k-c0xffffffff-no-nd-rj",
+                  "width": 1440
+                 }
+                ]
+               },
+               "serviceEndpoint": {
+                "selectActiveIdentityEndpoint": {
+                 "supportedTokens": [
+                  {
+                   "accountStateToken": {
+                    "hasChannel": true,
+                    "isMerged": true,
+                    "obfuscatedGaiaId": "100000000000000000000"
+                   }
+                  },
+                  {
+                   "offlineCacheKeyToken": {
+                    "clientCacheKey": "examplecachekey0000000"
+                   }
+                  },
+                  {
+                   "accountSigninToken": {
+                    "signinUrl": "https://accounts.google.com/example-signin-0"
+                   }
+                  },
+                  {
+                   "datasyncIdToken": {
+                    "datasyncIdToken": "200000000000000000000||"
+                   }
+                  }
+                 ]
+                }
+               },
+               "unlimitedStatus": [
+                {
+                 "runs": [
+                  {
+                   "text": "YouTube Premium"
+                  }
+                 ]
+                }
+               ]
+              }
+             },
+             {
+              "accountItem": {
+               "accountByline": {
+                "runs": [
+                 {
+                  "text": "@adarecords"
+                 }
+                ]
+               },
+               "accountLogDirectiveInts": [
+                4
+               ],
+               "accountName": {
+                "runs": [
+                 {
+                  "text": "Ada Records"
+                 }
+                ]
+               },
+               "accountPhoto": {
+                "thumbnails": [
+                 {
+                  "height": 48,
+                  "url": "https://yt3.ggpht.com/example-1=s108-c-k-c0x00ffffff-no-rj",
+                  "width": 48
+                 }
+                ]
+               },
+               "channelHandle": {
+                "runs": [
+                 {
+                  "text": "@adarecords"
+                 }
+                ]
+               },
+               "hasChannel": true,
+               "isDisabled": false,
+               "isSelected": false,
+               "mobileBanner": {
+                "thumbnails": [
+                 {
+                  "height": 88,
+                  "url": "https://yt3.googleusercontent.com/example-banner-1=w320-fcrop64=1,00000000ffffffff-k-c0xffffffff-no-nd-rj",
+                  "width": 320
+                 },
+                 {
+                  "height": 175,
+                  "url": "https://yt3.googleusercontent.com/example-banner-1=w640-fcrop64=1,00000000ffffffff-k-c0xffffffff-no-nd-rj",
+                  "width": 640
+                 },
+                 {
+                  "height": 263,
+                  "url": "https://yt3.googleusercontent.com/example-banner-1=w960-fcrop64=1,00000000ffffffff-k-c0xffffffff-no-nd-rj",
+                  "width": 960
+                 },
+                 {
+                  "height": 351,
+                  "url": "https://yt3.googleusercontent.com/example-banner-1=w1280-fcrop64=1,00000000ffffffff-k-c0xffffffff-no-nd-rj",
+                  "width": 1280
+                 },
+                 {
+                  "height": 395,
+                  "url": "https://yt3.googleusercontent.com/example-banner-1=w1440-fcrop64=1,00000000ffffffff-k-c0xffffffff-no-nd-rj",
+                  "width": 1440
+                 }
+                ]
+               },
+               "serviceEndpoint": {
+                "selectActiveIdentityEndpoint": {
+                 "supportedTokens": [
+                  {
+                   "pageIdToken": {
+                    "pageId": "100000000000000000001"
+                   }
+                  },
+                  {
+                   "accountStateToken": {
+                    "hasChannel": true,
+                    "isMerged": true,
+                    "obfuscatedGaiaId": "100000000000000000001",
+                    "registeredGaiaServices": [
+                     "youtube"
+                    ]
+                   }
+                  },
+                  {
+                   "offlineCacheKeyToken": {
+                    "clientCacheKey": "examplecachekey0000001"
+                   }
+                  },
+                  {
+                   "accountSigninToken": {
+                    "signinUrl": "https://accounts.google.com/example-signin-1"
+                   }
+                  },
+                  {
+                   "datasyncIdToken": {
+                    "datasyncIdToken": "100000000000000000001||200000000000000000000"
+                   }
+                  }
+                 ]
+                }
+               },
+               "unlimitedStatus": [
+                {
+                 "runs": [
+                  {
+                   "text": "YouTube Premium"
+                  }
+                 ]
+                }
+               ]
+              }
+             },
+             {
+              "accountItem": {
+               "accountByline": {
+                "runs": [
+                 {
+                  "text": "@adalive"
+                 }
+                ]
+               },
+               "accountLogDirectiveInts": [
+                4
+               ],
+               "accountName": {
+                "runs": [
+                 {
+                  "text": "Ada Live"
+                 }
+                ]
+               },
+               "accountPhoto": {
+                "thumbnails": [
+                 {
+                  "height": 48,
+                  "url": "https://yt3.ggpht.com/example-2=s108-c-k-c0x00ffffff-no-rj",
+                  "width": 48
+                 }
+                ]
+               },
+               "channelHandle": {
+                "runs": [
+                 {
+                  "text": "@adalive"
+                 }
+                ]
+               },
+               "hasChannel": true,
+               "isDisabled": false,
+               "isSelected": false,
+               "mobileBanner": {
+                "thumbnails": [
+                 {
+                  "height": 88,
+                  "url": "https://yt3.googleusercontent.com/example-banner-2=w320-fcrop64=1,00000000ffffffff-k-c0xffffffff-no-nd-rj",
+                  "width": 320
+                 },
+                 {
+                  "height": 175,
+                  "url": "https://yt3.googleusercontent.com/example-banner-2=w640-fcrop64=1,00000000ffffffff-k-c0xffffffff-no-nd-rj",
+                  "width": 640
+                 },
+                 {
+                  "height": 263,
+                  "url": "https://yt3.googleusercontent.com/example-banner-2=w960-fcrop64=1,00000000ffffffff-k-c0xffffffff-no-nd-rj",
+                  "width": 960
+                 },
+                 {
+                  "height": 351,
+                  "url": "https://yt3.googleusercontent.com/example-banner-2=w1280-fcrop64=1,00000000ffffffff-k-c0xffffffff-no-nd-rj",
+                  "width": 1280
+                 },
+                 {
+                  "height": 395,
+                  "url": "https://yt3.googleusercontent.com/example-banner-2=w1440-fcrop64=1,00000000ffffffff-k-c0xffffffff-no-nd-rj",
+                  "width": 1440
+                 }
+                ]
+               },
+               "serviceEndpoint": {
+                "selectActiveIdentityEndpoint": {
+                 "supportedTokens": [
+                  {
+                   "pageIdToken": {
+                    "pageId": "100000000000000000002"
+                   }
+                  },
+                  {
+                   "accountStateToken": {
+                    "hasChannel": true,
+                    "isMerged": true,
+                    "obfuscatedGaiaId": "100000000000000000002",
+                    "registeredGaiaServices": [
+                     "youtube"
+                    ]
+                   }
+                  },
+                  {
+                   "offlineCacheKeyToken": {
+                    "clientCacheKey": "examplecachekey0000002"
+                   }
+                  },
+                  {
+                   "accountSigninToken": {
+                    "signinUrl": "https://accounts.google.com/example-signin-2"
+                   }
+                  },
+                  {
+                   "datasyncIdToken": {
+                    "datasyncIdToken": "100000000000000000002||200000000000000000000"
+                   }
+                  }
+                 ]
+                }
+               },
+               "unlimitedStatus": [
+                {
+                 "runs": [
+                  {
+                   "text": "YouTube Premium"
+                  }
+                 ]
+                }
+               ]
+              }
+             }
+            ]
+           }
+          }
+         ],
+         "header": {
+          "googleAccountHeaderRenderer": {
+           "email": {
+            "runs": [
+             {
+              "text": "ada@example.com"
+             }
+            ]
+           },
+           "name": {
+            "runs": [
+             {
+              "text": "Ada Example"
+             }
+            ]
+           }
+          }
+         }
+        }
+       }
+      ],
+      "style": "MULTI_PAGE_MENU_STYLE_TYPE_SWITCHER"
+     }
+    }
+   }
+  }
+ ],
+ "selectText": {
+  "runs": [
+   {
+    "text": "OK"
+   }
+  ]
+ }
+}

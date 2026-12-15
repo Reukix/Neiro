@@ -1,0 +1,304 @@
+{
+ "contents": {
+  "twoColumnBrowseResultsRenderer": {
+   "tabs": [
+    {
+     "tabRenderer": {
+      "content": {
+       "sectionListRenderer": {
+        "contents": [
+         {
+          "musicResponsiveHeaderRenderer": {
+           "straplineTextOne": {
+            "runs": [
+             {
+              "navigationEndpoint": {
+               "browseEndpoint": {
+                "browseEndpointContextSupportedConfigs": {
+                 "browseEndpointContextMusicConfig": {
+                  "pageType": "MUSIC_PAGE_TYPE_USER_CHANNEL"
+                 }
+                },
+                "browseId": "UCbDgBFAketcO26wz-pR6OKA"
+               }
+              },
+              "text": "Anjunadeep"
+             }
+            ]
+           },
+           "straplineThumbnail": {
+            "musicThumbnailRenderer": {
+             "thumbnail": {
+              "thumbnails": [
+               {
+                "height": 48,
+                "url": "https://yt3.ggpht.com/0yD4kj7pouT1qzF5U79XRkyktS9xb1nOcOxk0mfPglTeQKD770e-Ty9t-v49KbgLZvUgOyw4Jg=s48-c-k-c0x00000000-no-cc-rj-rp",
+                "width": 48
+               },
+               {
+                "height": 96,
+                "url": "https://yt3.ggpht.com/0yD4kj7pouT1qzF5U79XRkyktS9xb1nOcOxk0mfPglTeQKD770e-Ty9t-v49KbgLZvUgOyw4Jg=s96-c-k-c0x00000000-no-cc-rj-rp",
+                "width": 96
+               }
+              ]
+             },
+             "thumbnailCrop": "MUSIC_THUMBNAIL_CROP_UNSPECIFIED",
+             "thumbnailScale": "MUSIC_THUMBNAIL_SCALE_UNSPECIFIED"
+            }
+           },
+           "subtitle": {},
+           "thumbnail": {
+            "musicThumbnailRenderer": {
+             "thumbnail": {
+              "thumbnails": [
+               {
+                "height": 60,
+                "url": "https://i.ytimg.com/pl_c/PLOftnzGIKwJB1h6ErEcFJTObuqqGNZPXI/studio_square_thumbnail.jpg?sqp=CNmO4NgG-oaymwEICDwQPCAASFqi85f_AwYItpDBxQY&rs=AMzJL3lDTw0l3xAlHnWkoXgpfUF8vZYteg",
+                "width": 60
+               },
+               {
+                "height": 120,
+                "url": "https://i.ytimg.com/pl_c/PLOftnzGIKwJB1h6ErEcFJTObuqqGNZPXI/studio_square_thumbnail.jpg?sqp=CNmO4NgG-oaymwEICHgQeCAASFqi85f_AwYItpDBxQY&rs=AMzJL3k4z310InJ2_NVlWzZZNuBrYEuHjw",
+                "width": 120
+               },
+               {
+                "height": 226,
+                "url": "https://i.ytimg.com/pl_c/PLOftnzGIKwJB1h6ErEcFJTObuqqGNZPXI/studio_square_thumbnail.jpg?sqp=CNmO4NgG-oaymwEKCOIBEOIBIABIWqLzl_8DBgi2kMHFBg&rs=AMzJL3mt1d11js5mEWO4SO85KGzuAPQQFA",
+                "width": 226
+               },
+               {
+                "height": 544,
+                "url": "https://i.ytimg.com/pl_c/PLOftnzGIKwJB1h6ErEcFJTObuqqGNZPXI/studio_square_thumbnail.jpg?sqp=CNmO4NgG-oaymwEKCKAEEKAEIABIWqLzl_8DBgi2kMHFBg&rs=AMzJL3kO7zlSHwPX3kaojDFRw1gqYraUnw",
+                "width": 544
+               }
+              ]
+             },
+             "thumbnailCrop": "MUSIC_THUMBNAIL_CROP_UNSPECIFIED",
+             "thumbnailScale": "MUSIC_THUMBNAIL_SCALE_UNSPECIFIED"
+            }
+           },
+           "title": {
+            "runs": [
+             {
+              "text": "The Anjunadeep Edition"
+             }
+            ]
+           }
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   ],
+   "secondaryContents": {
+    "sectionListRenderer": {
+     "contents": [
+      {
+       "musicShelfRenderer": {
+        "contents": [
+         {
+          "musicMultiRowListItemRenderer": {
+           "displayStyle": "MUSIC_MULTI_ROW_LIST_ITEM_DISPLAY_STYLE_DETAILED",
+           "onTap": {
+            "watchEndpoint": {
+             "params": "8gEDmAEI",
+             "videoId": "5gEf7JqogHg",
+             "watchEndpointMusicSupportedConfigs": {
+              "watchEndpointMusicConfig": {
+               "musicVideoType": "MUSIC_VIDEO_TYPE_PODCAST_EPISODE"
+              }
+             }
+            }
+           },
+           "playbackProgress": {
+            "musicPlaybackProgressRenderer": {
+             "durationText": {
+              "runs": [
+               {
+                "text": " • "
+               },
+               {
+                "text": "1 hr 2 min"
+               }
+              ]
+             },
+             "playbackProgressText": {
+              "runs": [
+               {
+                "text": " • "
+               },
+               {
+                "text": "1 hr 2 min"
+               }
+              ]
+             }
+            }
+           },
+           "subtitle": {
+            "runs": [
+             {
+              "text": "11K views"
+             },
+             {
+              "text": " • "
+             },
+             {
+              "text": "Nov 26"
+             }
+            ]
+           },
+           "thumbnail": {
+            "musicThumbnailRenderer": {
+             "thumbnail": {
+              "thumbnails": [
+               {
+                "height": 225,
+                "url": "https://i.ytimg.com/vi/5gEf7JqogHg/hqdefault.jpg?sqp=-oaymwEWCJADEOEBIAQqCggAEOADGC0guwJIWg&rs=AMzJL3kD_HupvJbzpm8GQo3rypz2DQyhLw",
+                "width": 400
+               },
+               {
+                "height": 450,
+                "url": "https://i.ytimg.com/vi/5gEf7JqogHg/hq720.jpg?sqp=-oaymwEKCKAGEMIDIABIWg&rs=AMzJL3muTzBIj-cud6irMnsL0bNsJtx03g",
+                "width": 800
+               },
+               {
+                "height": 479,
+                "url": "https://i.ytimg.com/vi/5gEf7JqogHg/hq720.jpg?sqp=-oaymwEKCNUGEN8DIABIWg&rs=AMzJL3lW5Z7OWoiphNARrMVqhryZTp_QSQ",
+                "width": 853
+               }
+              ]
+             },
+             "thumbnailCrop": "MUSIC_THUMBNAIL_CROP_UNSPECIFIED",
+             "thumbnailScale": "MUSIC_THUMBNAIL_SCALE_ASPECT_FIT"
+            }
+           },
+           "title": {
+            "runs": [
+             {
+              "navigationEndpoint": {
+               "browseEndpoint": {
+                "browseEndpointContextSupportedConfigs": {
+                 "browseEndpointContextMusicConfig": {
+                  "pageType": "MUSIC_PAGE_TYPE_NON_MUSIC_AUDIO_TRACK_PAGE"
+                 }
+                },
+                "browseId": "MPED5gEf7JqogHg"
+               }
+              },
+              "text": "The Anjunadeep Edition 621 with Anyasa"
+             }
+            ]
+           }
+          }
+         },
+         {
+          "musicMultiRowListItemRenderer": {
+           "displayStyle": "MUSIC_MULTI_ROW_LIST_ITEM_DISPLAY_STYLE_DETAILED",
+           "onTap": {
+            "watchEndpoint": {
+             "params": "8gEDmAEI",
+             "videoId": "cF32kuo1ZE0",
+             "watchEndpointMusicSupportedConfigs": {
+              "watchEndpointMusicConfig": {
+               "musicVideoType": "MUSIC_VIDEO_TYPE_PODCAST_EPISODE"
+              }
+             }
+            }
+           },
+           "playbackProgress": {
+            "musicPlaybackProgressRenderer": {
+             "durationText": {
+              "runs": [
+               {
+                "text": " • "
+               },
+               {
+                "text": "1 hr"
+               }
+              ]
+             },
+             "playbackProgressText": {
+              "runs": [
+               {
+                "text": " • "
+               },
+               {
+                "text": "1 hr"
+               }
+              ]
+             }
+            }
+           },
+           "subtitle": {
+            "runs": [
+             {
+              "text": "20K views"
+             },
+             {
+              "text": " • "
+             },
+             {
+              "text": "Nov 14"
+             }
+            ]
+           },
+           "thumbnail": {
+            "musicThumbnailRenderer": {
+             "thumbnail": {
+              "thumbnails": [
+               {
+                "height": 225,
+                "url": "https://i.ytimg.com/vi/cF32kuo1ZE0/hqdefault.jpg?sqp=-oaymwEWCJADEOEBIAQqCggAEOADGC0guwJIWg&rs=AMzJL3mH8aTSNeAHDCIrXs1ieHfTFGykoQ",
+                "width": 400
+               },
+               {
+                "height": 450,
+                "url": "https://i.ytimg.com/vi/cF32kuo1ZE0/hq720.jpg?sqp=-oaymwEKCKAGEMIDIABIWg&rs=AMzJL3k4C1pXZdF62u0WUHmyhe5tCo4L-Q",
+                "width": 800
+               },
+               {
+                "height": 479,
+                "url": "https://i.ytimg.com/vi/cF32kuo1ZE0/hq720.jpg?sqp=-oaymwEKCNUGEN8DIABIWg&rs=AMzJL3m7ScKoG-srfQzFeomQvWvxBU3yzQ",
+                "width": 853
+               }
+              ]
+             },
+             "thumbnailCrop": "MUSIC_THUMBNAIL_CROP_UNSPECIFIED",
+             "thumbnailScale": "MUSIC_THUMBNAIL_SCALE_ASPECT_FIT"
+            }
+           },
+           "title": {
+            "runs": [
+             {
+              "navigationEndpoint": {
+               "browseEndpoint": {
+                "browseEndpointContextSupportedConfigs": {
+                 "browseEndpointContextMusicConfig": {
+                  "pageType": "MUSIC_PAGE_TYPE_NON_MUSIC_AUDIO_TRACK_PAGE"
+                 }
+                },
+                "browseId": "MPEDcF32kuo1ZE0"
+               }
+              },
+              "text": "The Anjunadeep Edition 619 with Tim Green"
+             }
+            ]
+           }
+          }
+         }
+        ],
+        "shelfDivider": {
+         "musicShelfDividerRenderer": {
+          "hidden": true
+         }
+        }
+       }
+      }
+     ]
+    }
+   }
+  }
+ }
+}

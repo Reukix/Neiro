@@ -1,0 +1,166 @@
+{
+ "continuationContents": {
+  "gridContinuation": {
+   "continuations": [
+    {
+     "nextContinuationData": {
+      "continuation": "SCRUBBED_CONTINUATION_TOKEN"
+     }
+    }
+   ],
+   "items": [
+    {
+     "musicTwoRowItemRenderer": {
+      "aspectRatio": "MUSIC_TWO_ROW_ITEM_THUMBNAIL_ASPECT_RATIO_SQUARE",
+      "navigationEndpoint": {
+       "browseEndpoint": {
+        "browseEndpointContextSupportedConfigs": {
+         "browseEndpointContextMusicConfig": {
+          "pageType": "MUSIC_PAGE_TYPE_PLAYLIST"
+         }
+        },
+        "browseId": "VLPLfixture1"
+       }
+      },
+      "subtitle": {
+       "runs": [
+        {
+         "navigationEndpoint": {
+          "browseEndpoint": {
+           "browseEndpointContextSupportedConfigs": {
+            "browseEndpointContextMusicConfig": {
+             "pageType": "MUSIC_PAGE_TYPE_USER_CHANNEL"
+            }
+           },
+           "browseId": "UCfixture1"
+          }
+         },
+         "text": "Owner One"
+        },
+        {
+         "text": " • "
+        },
+        {
+         "text": "10 songs"
+        }
+       ]
+      },
+      "thumbnailRenderer": {
+       "musicThumbnailRenderer": {
+        "thumbnail": {
+         "thumbnails": [
+          {
+           "height": 192,
+           "url": "https://lh3.googleusercontent.com/fixture=w226-h226",
+           "width": 192
+          },
+          {
+           "height": 576,
+           "url": "https://lh3.googleusercontent.com/fixture=w226-h226",
+           "width": 576
+          }
+         ]
+        },
+        "thumbnailCrop": "MUSIC_THUMBNAIL_CROP_UNSPECIFIED",
+        "thumbnailScale": "MUSIC_THUMBNAIL_SCALE_ASPECT_FILL"
+       }
+      },
+      "title": {
+       "runs": [
+        {
+         "navigationEndpoint": {
+          "browseEndpoint": {
+           "browseEndpointContextSupportedConfigs": {
+            "browseEndpointContextMusicConfig": {
+             "pageType": "MUSIC_PAGE_TYPE_PLAYLIST"
+            }
+           },
+           "browseId": "VLPLfixture1"
+          }
+         },
+         "text": "Playlist One"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "musicTwoRowItemRenderer": {
+      "aspectRatio": "MUSIC_TWO_ROW_ITEM_THUMBNAIL_ASPECT_RATIO_SQUARE",
+      "navigationEndpoint": {
+       "browseEndpoint": {
+        "browseEndpointContextSupportedConfigs": {
+         "browseEndpointContextMusicConfig": {
+          "pageType": "MUSIC_PAGE_TYPE_PLAYLIST"
+         }
+        },
+        "browseId": "VLPLfixture2"
+       }
+      },
+      "subtitle": {
+       "runs": [
+        {
+         "navigationEndpoint": {
+          "browseEndpoint": {
+           "browseEndpointContextSupportedConfigs": {
+            "browseEndpointContextMusicConfig": {
+             "pageType": "MUSIC_PAGE_TYPE_USER_CHANNEL"
+            }
+           },
+           "browseId": "UCfixture2"
+          }
+         },
+         "text": "Owner One"
+        },
+        {
+         "text": " • "
+        },
+        {
+         "text": "20 songs"
+        }
+       ]
+      },
+      "thumbnailRenderer": {
+       "musicThumbnailRenderer": {
+        "thumbnail": {
+         "thumbnails": [
+          {
+           "height": 192,
+           "url": "https://lh3.googleusercontent.com/fixture=w226-h226",
+           "width": 192
+          },
+          {
+           "height": 576,
+           "url": "https://lh3.googleusercontent.com/fixture=w226-h226",
+           "width": 576
+          }
+         ]
+        },
+        "thumbnailCrop": "MUSIC_THUMBNAIL_CROP_UNSPECIFIED",
+        "thumbnailScale": "MUSIC_THUMBNAIL_SCALE_ASPECT_FILL"
+       }
+      },
+      "title": {
+       "runs": [
+        {
+         "navigationEndpoint": {
+          "browseEndpoint": {
+           "browseEndpointContextSupportedConfigs": {
+            "browseEndpointContextMusicConfig": {
+             "pageType": "MUSIC_PAGE_TYPE_PLAYLIST"
+            }
+           },
+           "browseId": "VLPLfixture2"
+          }
+         },
+         "text": "Playlist Two"
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "itemSize": "COLLECTION_STYLE_ITEM_SIZE_SMALL"
+  }
+ }
+}

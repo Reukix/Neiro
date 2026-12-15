@@ -1,0 +1,523 @@
+{
+ "continuationContents": {
+  "sectionListContinuation": {
+   "contents": [
+    {
+     "gridRenderer": {
+      "items": [
+       {
+        "musicTwoRowItemRenderer": {
+         "aspectRatio": "MUSIC_TWO_ROW_ITEM_THUMBNAIL_ASPECT_RATIO_SQUARE",
+         "navigationEndpoint": {
+          "browseEndpoint": {
+           "browseEndpointContextSupportedConfigs": {
+            "browseEndpointContextMusicConfig": {
+             "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+            }
+           },
+           "browseId": "MPREb_fixture1"
+          }
+         },
+         "subtitle": {
+          "runs": [
+           {
+            "text": "Album"
+           },
+           {
+            "text": " • "
+           },
+           {
+            "navigationEndpoint": {
+             "browseEndpoint": {
+              "browseEndpointContextSupportedConfigs": {
+               "browseEndpointContextMusicConfig": {
+                "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+               }
+              },
+              "browseId": "UCfixture1"
+             }
+            },
+            "text": "Artist One"
+           },
+           {
+            "text": " • "
+           },
+           {
+            "text": "2001"
+           }
+          ]
+         },
+         "thumbnailRenderer": {
+          "musicThumbnailRenderer": {
+           "thumbnail": {
+            "thumbnails": [
+             {
+              "height": 226,
+              "url": "https://lh3.googleusercontent.com/fixture=w226-h226",
+              "width": 226
+             },
+             {
+              "height": 544,
+              "url": "https://lh3.googleusercontent.com/fixture=w226-h226",
+              "width": 544
+             }
+            ]
+           },
+           "thumbnailCrop": "MUSIC_THUMBNAIL_CROP_UNSPECIFIED",
+           "thumbnailScale": "MUSIC_THUMBNAIL_SCALE_ASPECT_FILL"
+          }
+         },
+         "title": {
+          "runs": [
+           {
+            "navigationEndpoint": {
+             "browseEndpoint": {
+              "browseEndpointContextSupportedConfigs": {
+               "browseEndpointContextMusicConfig": {
+                "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+               }
+              },
+              "browseId": "MPREb_fixture1"
+             }
+            },
+            "text": "Album One"
+           }
+          ]
+         }
+        }
+       },
+       {
+        "musicTwoRowItemRenderer": {
+         "aspectRatio": "MUSIC_TWO_ROW_ITEM_THUMBNAIL_ASPECT_RATIO_SQUARE",
+         "navigationEndpoint": {
+          "browseEndpoint": {
+           "browseEndpointContextSupportedConfigs": {
+            "browseEndpointContextMusicConfig": {
+             "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+            }
+           },
+           "browseId": "MPREb_fixture2"
+          }
+         },
+         "subtitle": {
+          "runs": [
+           {
+            "text": "Album"
+           },
+           {
+            "text": " • "
+           },
+           {
+            "navigationEndpoint": {
+             "browseEndpoint": {
+              "browseEndpointContextSupportedConfigs": {
+               "browseEndpointContextMusicConfig": {
+                "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+               }
+              },
+              "browseId": "UCfixture2"
+             }
+            },
+            "text": "Artist Two"
+           },
+           {
+            "text": " • "
+           },
+           {
+            "text": "2002"
+           }
+          ]
+         },
+         "subtitleBadges": [
+          {
+           "musicInlineBadgeRenderer": {
+            "accessibilityData": {
+             "accessibilityData": {
+              "label": "Explicit"
+             }
+            },
+            "icon": {
+             "iconType": "MUSIC_EXPLICIT_BADGE"
+            }
+           }
+          }
+         ],
+         "thumbnailRenderer": {
+          "musicThumbnailRenderer": {
+           "thumbnail": {
+            "thumbnails": [
+             {
+              "height": 226,
+              "url": "https://lh3.googleusercontent.com/fixture=w226-h226",
+              "width": 226
+             },
+             {
+              "height": 544,
+              "url": "https://lh3.googleusercontent.com/fixture=w226-h226",
+              "width": 544
+             }
+            ]
+           },
+           "thumbnailCrop": "MUSIC_THUMBNAIL_CROP_UNSPECIFIED",
+           "thumbnailScale": "MUSIC_THUMBNAIL_SCALE_ASPECT_FILL"
+          }
+         },
+         "title": {
+          "runs": [
+           {
+            "navigationEndpoint": {
+             "browseEndpoint": {
+              "browseEndpointContextSupportedConfigs": {
+               "browseEndpointContextMusicConfig": {
+                "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+               }
+              },
+              "browseId": "MPREb_fixture2"
+             }
+            },
+            "text": "Album Two"
+           }
+          ]
+         }
+        }
+       }
+      ],
+      "itemSize": "COLLECTION_STYLE_ITEM_SIZE_SMALL"
+     }
+    }
+   ],
+   "continuations": [
+    {
+     "reloadContinuationData": {
+      "continuation": "4qmFsgIoEhRGRW11c2ljX2xpa2VkX2FsYnVtcxoQZ2dNR0tnUUlBUkFBb0FZQg%3D%3D"
+     }
+    }
+   ],
+   "header": {
+    "musicSideAlignedItemRenderer": {
+     "endItems": [
+      {
+       "musicSortFilterButtonRenderer": {
+        "accessibility": {
+         "accessibilityData": {
+          "label": "Sort by - A to Z selected, dropdown"
+         }
+        },
+        "icon": {
+         "iconType": "CHEVRON_DOWN"
+        },
+        "menu": {
+         "musicMultiSelectMenuRenderer": {
+          "formEntityKey": "EkVQQUdFX1RZUEVfTElCUkFSWV9MQU5ESU5HX1BBR0UtUEFHRV9UWVBFX0xJQlJBUllfQ09SUFVTX1JFTEVBU0VTX1BBR0UgkAEoAQ%3D%3D",
+          "options": [
+           {
+            "musicMultiSelectMenuItemRenderer": {
+             "accessibility": {
+              "accessibilityData": {
+               "label": "Recently saved"
+              }
+             },
+             "formItemEntityKey": "En1QQUdFX1RZUEVfTElCUkFSWV9MQU5ESU5HX1BBR0UtUEFHRV9UWVBFX0xJQlJBUllfQ09SUFVTX1JFTEVBU0VTX1BBR0UtU29ydFNwZWNfVHlwZV9BRERFRF9USU1FU1RBTVBfU29ydFNwZWNfT3JkZXJfREVTQ0VORElORyCRASgB",
+             "selectedCommand": {
+              "commandExecutorCommand": {
+               "commands": [
+                {
+                 "musicCheckboxFormItemMutatedCommand": {
+                  "formItemEntityKey": "EnlQQUdFX1RZUEVfTElCUkFSWV9MQU5ESU5HX1BBR0UtUEFHRV9UWVBFX0xJQlJBUllfQ09SUFVTX1JFTEVBU0VTX1BBR0UtU29ydFNwZWNfVHlwZV9FTlRJVFlfTkFNRV9Tb3J0U3BlY19PcmRlcl9ERVNDRU5ESU5HIJEBKAE%3D",
+                  "newCheckedState": false
+                 }
+                },
+                {
+                 "musicCheckboxFormItemMutatedCommand": {
+                  "formItemEntityKey": "En1QQUdFX1RZUEVfTElCUkFSWV9MQU5ESU5HX1BBR0UtUEFHRV9UWVBFX0xJQlJBUllfQ09SUFVTX1JFTEVBU0VTX1BBR0UtU29ydFNwZWNfVHlwZV9BRERFRF9USU1FU1RBTVBfU29ydFNwZWNfT3JkZXJfREVTQ0VORElORyCRASgB",
+                  "newCheckedState": true
+                 }
+                },
+                {
+                 "musicCheckboxFormItemMutatedCommand": {
+                  "formItemEntityKey": "EnhQQUdFX1RZUEVfTElCUkFSWV9MQU5ESU5HX1BBR0UtUEFHRV9UWVBFX0xJQlJBUllfQ09SUFVTX1JFTEVBU0VTX1BBR0UtU29ydFNwZWNfVHlwZV9FTlRJVFlfTkFNRV9Tb3J0U3BlY19PcmRlcl9BU0NFTkRJTkcgkQEoAQ%3D%3D",
+                  "newCheckedState": false
+                 }
+                },
+                {
+                 "browseSectionListReloadEndpoint": {
+                  "continuation": {
+                   "reloadContinuationData": {
+                    "continuation": "4qmFsgIoEhRGRW11c2ljX2xpa2VkX2FsYnVtcxoQZ2dNR0tnUUlBQkFCb0FZQg%3D%3D",
+                    "showSpinnerOverlay": true
+                   }
+                  }
+                 }
+                }
+               ]
+              }
+             },
+             "selectedIcon": {
+              "iconType": "CHECK"
+             },
+             "title": {
+              "runs": [
+               {
+                "text": "Recently saved"
+               }
+              ]
+             }
+            }
+           },
+           {
+            "musicMultiSelectMenuItemRenderer": {
+             "accessibility": {
+              "accessibilityData": {
+               "label": "A to Z"
+              }
+             },
+             "formItemEntityKey": "EnhQQUdFX1RZUEVfTElCUkFSWV9MQU5ESU5HX1BBR0UtUEFHRV9UWVBFX0xJQlJBUllfQ09SUFVTX1JFTEVBU0VTX1BBR0UtU29ydFNwZWNfVHlwZV9FTlRJVFlfTkFNRV9Tb3J0U3BlY19PcmRlcl9BU0NFTkRJTkcgkQEoAQ%3D%3D",
+             "selectedCommand": {
+              "commandExecutorCommand": {
+               "commands": [
+                {
+                 "musicCheckboxFormItemMutatedCommand": {
+                  "formItemEntityKey": "En1QQUdFX1RZUEVfTElCUkFSWV9MQU5ESU5HX1BBR0UtUEFHRV9UWVBFX0xJQlJBUllfQ09SUFVTX1JFTEVBU0VTX1BBR0UtU29ydFNwZWNfVHlwZV9BRERFRF9USU1FU1RBTVBfU29ydFNwZWNfT3JkZXJfREVTQ0VORElORyCRASgB",
+                  "newCheckedState": false
+                 }
+                },
+                {
+                 "musicCheckboxFormItemMutatedCommand": {
+                  "formItemEntityKey": "EnlQQUdFX1RZUEVfTElCUkFSWV9MQU5ESU5HX1BBR0UtUEFHRV9UWVBFX0xJQlJBUllfQ09SUFVTX1JFTEVBU0VTX1BBR0UtU29ydFNwZWNfVHlwZV9FTlRJVFlfTkFNRV9Tb3J0U3BlY19PcmRlcl9ERVNDRU5ESU5HIJEBKAE%3D",
+                  "newCheckedState": false
+                 }
+                },
+                {
+                 "musicCheckboxFormItemMutatedCommand": {
+                  "formItemEntityKey": "EnhQQUdFX1RZUEVfTElCUkFSWV9MQU5ESU5HX1BBR0UtUEFHRV9UWVBFX0xJQlJBUllfQ09SUFVTX1JFTEVBU0VTX1BBR0UtU29ydFNwZWNfVHlwZV9FTlRJVFlfTkFNRV9Tb3J0U3BlY19PcmRlcl9BU0NFTkRJTkcgkQEoAQ%3D%3D",
+                  "newCheckedState": true
+                 }
+                },
+                {
+                 "browseSectionListReloadEndpoint": {
+                  "continuation": {
+                   "reloadContinuationData": {
+                    "continuation": "4qmFsgIoEhRGRW11c2ljX2xpa2VkX2FsYnVtcxoQZ2dNR0tnUUlBUkFBb0FZQg%3D%3D",
+                    "showSpinnerOverlay": true
+                   }
+                  }
+                 }
+                }
+               ]
+              }
+             },
+             "selectedIcon": {
+              "iconType": "CHECK"
+             },
+             "title": {
+              "runs": [
+               {
+                "text": "A to Z"
+               }
+              ]
+             }
+            }
+           },
+           {
+            "musicMultiSelectMenuItemRenderer": {
+             "accessibility": {
+              "accessibilityData": {
+               "label": "Z to A"
+              }
+             },
+             "formItemEntityKey": "EnlQQUdFX1RZUEVfTElCUkFSWV9MQU5ESU5HX1BBR0UtUEFHRV9UWVBFX0xJQlJBUllfQ09SUFVTX1JFTEVBU0VTX1BBR0UtU29ydFNwZWNfVHlwZV9FTlRJVFlfTkFNRV9Tb3J0U3BlY19PcmRlcl9ERVNDRU5ESU5HIJEBKAE%3D",
+             "selectedCommand": {
+              "commandExecutorCommand": {
+               "commands": [
+                {
+                 "musicCheckboxFormItemMutatedCommand": {
+                  "formItemEntityKey": "EnlQQUdFX1RZUEVfTElCUkFSWV9MQU5ESU5HX1BBR0UtUEFHRV9UWVBFX0xJQlJBUllfQ09SUFVTX1JFTEVBU0VTX1BBR0UtU29ydFNwZWNfVHlwZV9FTlRJVFlfTkFNRV9Tb3J0U3BlY19PcmRlcl9ERVNDRU5ESU5HIJEBKAE%3D",
+                  "newCheckedState": true
+                 }
+                },
+                {
+                 "musicCheckboxFormItemMutatedCommand": {
+                  "formItemEntityKey": "EnhQQUdFX1RZUEVfTElCUkFSWV9MQU5ESU5HX1BBR0UtUEFHRV9UWVBFX0xJQlJBUllfQ09SUFVTX1JFTEVBU0VTX1BBR0UtU29ydFNwZWNfVHlwZV9FTlRJVFlfTkFNRV9Tb3J0U3BlY19PcmRlcl9BU0NFTkRJTkcgkQEoAQ%3D%3D",
+                  "newCheckedState": false
+                 }
+                },
+                {
+                 "musicCheckboxFormItemMutatedCommand": {
+                  "formItemEntityKey": "En1QQUdFX1RZUEVfTElCUkFSWV9MQU5ESU5HX1BBR0UtUEFHRV9UWVBFX0xJQlJBUllfQ09SUFVTX1JFTEVBU0VTX1BBR0UtU29ydFNwZWNfVHlwZV9BRERFRF9USU1FU1RBTVBfU29ydFNwZWNfT3JkZXJfREVTQ0VORElORyCRASgB",
+                  "newCheckedState": false
+                 }
+                },
+                {
+                 "browseSectionListReloadEndpoint": {
+                  "continuation": {
+                   "reloadContinuationData": {
+                    "continuation": "4qmFsgIoEhRGRW11c2ljX2xpa2VkX2FsYnVtcxoQZ2dNR0tnUUlBUkFCb0FZQg%3D%3D",
+                    "showSpinnerOverlay": true
+                   }
+                  }
+                 }
+                }
+               ]
+              }
+             },
+             "selectedIcon": {
+              "iconType": "CHECK"
+             },
+             "title": {
+              "runs": [
+               {
+                "text": "Z to A"
+               }
+              ]
+             }
+            }
+           }
+          ],
+          "title": {
+           "musicMenuTitleRenderer": {
+            "primaryText": {
+             "runs": [
+              {
+               "text": "Sort by"
+              }
+             ]
+            }
+           }
+          }
+         }
+        },
+        "title": {
+         "runs": [
+          {
+           "text": "A to Z"
+          }
+         ]
+        }
+       }
+      }
+     ],
+     "startItems": [
+      {
+       "chipCloudRenderer": {
+        "chips": [
+         {
+          "chipCloudChipRenderer": {
+           "accessibilityData": {
+            "accessibilityData": {
+             "label": "Clear filters"
+            }
+           },
+           "icon": {
+            "iconType": "CLOSE"
+           },
+           "isSelected": true,
+           "navigationEndpoint": {
+            "commandExecutorCommand": {
+             "commands": [
+              {
+               "browseEndpoint": {
+                "browseId": "FEmusic_library_landing"
+               }
+              },
+              {
+               "musicLibraryPersistLaunchNavigationCommand": {
+                "command": {
+                 "browseEndpoint": {
+                  "browseId": "FEmusic_library_landing"
+                 }
+                }
+               }
+              }
+             ]
+            }
+           },
+           "onDeselectedCommand": {
+            "commandExecutorCommand": {
+             "commands": [
+              {
+               "browseEndpoint": {
+                "browseId": "FEmusic_library_landing"
+               }
+              },
+              {
+               "musicLibraryPersistLaunchNavigationCommand": {
+                "command": {
+                 "browseEndpoint": {
+                  "browseId": "FEmusic_library_landing"
+                 }
+                }
+               }
+              }
+             ]
+            }
+           },
+           "uniqueId": "Clear filters"
+          }
+         },
+         {
+          "chipCloudChipRenderer": {
+           "accessibilityData": {
+            "accessibilityData": {
+             "label": "Show albums"
+            }
+           },
+           "isSelected": true,
+           "navigationEndpoint": {
+            "commandExecutorCommand": {
+             "commands": [
+              {
+               "browseEndpoint": {
+                "browseId": "FEmusic_liked_albums"
+               }
+              },
+              {
+               "musicLibraryPersistLaunchNavigationCommand": {
+                "command": {
+                 "browseEndpoint": {
+                  "browseId": "FEmusic_liked_albums"
+                 }
+                }
+               }
+              }
+             ]
+            }
+           },
+           "onDeselectedCommand": {
+            "commandExecutorCommand": {
+             "commands": [
+              {
+               "browseEndpoint": {
+                "browseId": "FEmusic_library_landing"
+               }
+              },
+              {
+               "musicLibraryPersistLaunchNavigationCommand": {
+                "command": {
+                 "browseEndpoint": {
+                  "browseId": "FEmusic_library_landing"
+                 }
+                }
+               }
+              }
+             ]
+            }
+           },
+           "text": {
+            "runs": [
+             {
+              "text": "Albums"
+             }
+            ]
+           },
+           "uniqueId": "Albums"
+          }
+         }
+        ]
+       }
+      }
+     ]
+    }
+   }
+  }
+ }
+}
