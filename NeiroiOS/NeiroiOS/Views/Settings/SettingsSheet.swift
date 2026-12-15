@@ -132,6 +132,39 @@ struct SettingsSheet: View {
                         Toggle("Prefer Translation in Dynamic Island", isOn: $lyrics.preferTranslationInNowPlaying)
                     }
 
+                    if player.current != nil {
+                        HStack(spacing: 10) {
+                            Text("Lyrics Timing Offset")
+                            Spacer()
+                            Button {
+                                lyrics.adjustOffset(by: -LyricsOffsetStore.step)
+                            } label: {
+                                Image(systemName: "minus.circle")
+                                    .font(.title3)
+                            }
+                            .buttonStyle(.plain)
+
+                            Button {
+                                lyrics.resetOffset()
+                            } label: {
+                                Text(LyricsOffsetStore.formatted(lyrics.offset))
+                                    .font(.subheadline.monospacedDigit().weight(lyrics.offset == 0 ? .regular : .semibold))
+                                    .foregroundStyle(lyrics.offset == 0 ? .secondary : theme.accent)
+                                    .frame(minWidth: 48)
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(lyrics.offset == 0)
+
+                            Button {
+                                lyrics.adjustOffset(by: LyricsOffsetStore.step)
+                            } label: {
+                                Image(systemName: "plus.circle")
+                                    .font(.title3)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+
                     Button {
                         Task {
                             await lyrics.clearCache(reloading: player.current, liveDuration: player.duration)

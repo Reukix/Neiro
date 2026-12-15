@@ -65,7 +65,10 @@ struct RootTabView: View {
                 .environment(theme)
                 .tint(theme.accent)
         }
-        .sheet(item: $coordinator.playlistPickerTrack) { track in
+        .sheet(item: Binding(
+            get: { coordinator.isPresentingModalDetail ? nil : coordinator.playlistPickerTrack },
+            set: { coordinator.playlistPickerTrack = $0 }
+        )) { track in
             AddToPlaylistSheet(track: track, ytm: ytm)
                 .environment(account)
                 .environment(theme)

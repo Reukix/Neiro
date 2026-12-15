@@ -66,6 +66,7 @@
 "Show Chinese Translations" = "显示中文翻译";
 "Live Lyrics in Dynamic Island" = "灵动岛与锁屏显示实时歌词";
 "Prefer Translation in Dynamic Island" = "灵动岛优先显示翻译";
+"Lyrics Timing Offset" = "当前歌曲歌词偏移";
 "Appearance" = "外观";
 "Accent Color" = "主题强调色";
 "Custom Color" = "自定义颜色";

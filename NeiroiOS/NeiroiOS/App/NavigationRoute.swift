@@ -27,6 +27,7 @@ final class AppCoordinator {
     var showNowPlaying = false
     var showSignIn = false
     var showSettings = false
+    var isPresentingModalDetail = false
     var playlistPickerTrack: Track?
     var recentSearches: [String] = []
 

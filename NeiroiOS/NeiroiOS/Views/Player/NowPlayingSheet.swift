@@ -40,6 +40,7 @@ struct NowPlayingSheet: View {
 
     @State private var mode: PanelMode = .artwork
     @State private var rightPaneTab: RightPaneTab = .lyrics
+    @State private var playlistPickerTrack: Track?
     @State private var isScrubbing = false
     @State private var lastViewportHeight: CGFloat = 844
     @State private var hingePosture: DuoHingePosture = .none
@@ -137,6 +138,12 @@ struct NowPlayingSheet: View {
             panelCollapsePull = 0
             dragLock = nil
             hasTriggeredUpHaptic = false
+        }
+        .sheet(item: $playlistPickerTrack) { track in
+            AddToPlaylistSheet(track: track, ytm: player.ytm)
+                .environment(account)
+                .environment(theme)
+                .tint(theme.accent)
         }
     }
 
@@ -477,7 +484,7 @@ struct NowPlayingSheet: View {
                 .buttonStyle(.plain)
 
                 Button {
-                    coordinator.playlistPickerTrack = Track(
+                    playlistPickerTrack = Track(
                         videoID: song.videoID,
                         title: song.title,
                         artists: [BrowseLink(name: song.artist, browseID: song.artistID)],

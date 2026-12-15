@@ -159,8 +159,20 @@ struct LandscapeCoverFlowView: View {
             }
             .environment(account)
             .environment(player)
+            .environment(coordinator)
             .environment(theme)
             .tint(theme.accent)
+            .onAppear { coordinator.isPresentingModalDetail = true }
+            .onDisappear { coordinator.isPresentingModalDetail = false }
+            .sheet(item: Binding(
+                get: { coordinator.playlistPickerTrack },
+                set: { coordinator.playlistPickerTrack = $0 }
+            )) { track in
+                AddToPlaylistSheet(track: track, ytm: ytm)
+                    .environment(account)
+                    .environment(theme)
+                    .tint(theme.accent)
+            }
         }
     }
 
