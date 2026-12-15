@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import YTMKit
 
 struct HomeTabView: View {
@@ -10,56 +11,66 @@ struct HomeTabView: View {
     @Environment(PlayerEngine.self) private var player
     @Environment(ThemeStore.self) private var theme
 
+    private struct CachedFeed {
+        var shelves: [Shelf]
+        var continuation: String?
+        let fetchedAt: Date
+    }
+
+    private static let defaultFeedKey = "__default__"
+    private static let cacheTTL: TimeInterval = 5 * 60
+
     @State private var chips: [MoodChip] = []
     @State private var selectedChip: MoodChip?
     @State private var shelves: [Shelf] = []
     @State private var continuation: String?
+    @State private var feedCache: [String: CachedFeed] = [:]
     @State private var isLoading = false
     @State private var isLoadingMore = false
     @State private var errorMessage: String?
+    @State private var loadTask: Task<Void, Never>?
+    @State private var loadMoreTask: Task<Void, Never>?
 
     var body: some View {
-        Group {
-            if isLoading && shelves.isEmpty {
-                ProgressView()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if let errorMessage, shelves.isEmpty {
-                ContentUnavailableView {
-                    Label("Couldn't Load Home", systemImage: "wifi.exclamationmark")
-                } description: {
-                    Text(errorMessage)
-                } actions: {
-                    Button("Retry") { Task { await loadHome(chip: selectedChip) } }
-                        .buttonStyle(.borderedProminent)
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 24) {
+                if !chips.isEmpty {
+                    moodChipBar
                 }
-            } else {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 24) {
-                        if !chips.isEmpty {
-                            moodChipBar
-                        }
 
-                        ForEach(shelves) { shelf in
-                            ShelfSectionView(shelf: shelf, onNavigate: onNavigate)
-                        }
-
-                        if continuation != nil {
-                            HStack {
-                                Spacer()
-                                ProgressView()
-                                    .task { await loadMore() }
-                                Spacer()
-                            }
-                            .padding(.vertical, 12)
-                        }
+                if isLoading && shelves.isEmpty {
+                    HomeFeedSkeleton()
+                } else if let errorMessage, shelves.isEmpty {
+                    ContentUnavailableView {
+                        Label("Couldn't Load Home", systemImage: "wifi.exclamationmark")
+                    } description: {
+                        Text(errorMessage)
+                    } actions: {
+                        Button("Retry") { startLoad(chip: selectedChip, forceRefresh: true) }
+                            .buttonStyle(.borderedProminent)
                     }
-                    .padding(.top, 8)
-                    .padding(.bottom, player.current != nil ? 92 : 24)
-                }
-                .refreshable {
-                    await loadHome(chip: selectedChip)
+                    .padding(.top, 48)
+                } else {
+                    ForEach(shelves) { shelf in
+                        ShelfSectionView(shelf: shelf, onNavigate: onNavigate)
+                    }
+
+                    if continuation != nil {
+                        HStack {
+                            Spacer()
+                            ProgressView()
+                                .task(id: continuation) { await loadMore() }
+                            Spacer()
+                        }
+                        .padding(.vertical, 12)
+                    }
                 }
             }
+            .padding(.top, 8)
+            .padding(.bottom, player.current != nil ? 92 : 24)
+        }
+        .refreshable {
+            await performLoad(chip: selectedChip, forceRefresh: true)
         }
         .navigationTitle("Home")
         .toolbar {
@@ -88,7 +99,9 @@ struct HomeTabView: View {
             }
         }
         .task(id: account.sessionVersion) {
-            await loadHome(chip: selectedChip)
+            feedCache.removeAll()
+            selectedChip = nil
+            await performLoad(chip: nil, forceRefresh: true)
         }
     }
 
@@ -98,19 +111,24 @@ struct HomeTabView: View {
                 ForEach(chips, id: \.params) { chip in
                     let active = selectedChip?.params == chip.params
                     Button {
-                        let next = active ? nil : chip
-                        selectedChip = next
-                        Task { await loadHome(chip: next) }
+                        selectChip(active ? nil : chip)
                     } label: {
-                        Text(chip.title)
-                            .font(.subheadline.weight(.medium))
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 7)
-                            .background(
-                                active ? AnyShapeStyle(theme.accent) : AnyShapeStyle(.secondary.opacity(0.14)),
-                                in: Capsule()
-                            )
-                            .foregroundStyle(active ? theme.onAccent : .primary)
+                        HStack(spacing: 5) {
+                            Text(chip.title)
+                                .font(.subheadline.weight(.medium))
+                            if active {
+                                Image(systemName: "xmark.circle.fill")
+                                    .font(.caption)
+                                    .opacity(0.85)
+                            }
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 7)
+                        .background(
+                            active ? AnyShapeStyle(theme.accent) : AnyShapeStyle(.secondary.opacity(0.14)),
+                            in: Capsule()
+                        )
+                        .foregroundStyle(active ? theme.onAccent : .primary)
                     }
                     .buttonStyle(.plain)
                 }
@@ -119,31 +137,131 @@ struct HomeTabView: View {
         }
     }
 
-    private func loadHome(chip: MoodChip?) async {
+    private func cacheKey(for chip: MoodChip?) -> String {
+        chip?.params ?? Self.defaultFeedKey
+    }
+
+    private func selectChip(_ next: MoodChip?) {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        loadTask?.cancel()
+        loadMoreTask?.cancel()
+        isLoadingMore = false
+        selectedChip = next
+        errorMessage = nil
+
+        let key = cacheKey(for: next)
+        if let cached = feedCache[key], Date().timeIntervalSince(cached.fetchedAt) <= Self.cacheTTL {
+            // Instant 0ms restore when closing a chip or switching back to a recently visited tab.
+            isLoading = false
+            shelves = cached.shelves
+            continuation = cached.continuation
+            return
+        }
+
+        shelves = []
+        continuation = nil
+        isLoading = true
+        startLoad(chip: next, forceRefresh: false)
+    }
+
+    private func startLoad(chip: MoodChip?, forceRefresh: Bool) {
+        loadTask?.cancel()
+        loadTask = Task {
+            await performLoad(chip: chip, forceRefresh: forceRefresh)
+        }
+    }
+
+    private func performLoad(chip: MoodChip?, forceRefresh: Bool) async {
+        let key = cacheKey(for: chip)
+        if !forceRefresh,
+           let cached = feedCache[key],
+           Date().timeIntervalSince(cached.fetchedAt) <= Self.cacheTTL {
+            guard selectedChip?.params == chip?.params else { return }
+            shelves = cached.shelves
+            continuation = cached.continuation
+            isLoading = false
+            return
+        }
+
         isLoading = true
         errorMessage = nil
         do {
             let page = try await ytm.home(chip: chip)
-            if chip == nil || chips.isEmpty {
+            guard !Task.isCancelled else { return }
+            if chip == nil || chips.isEmpty, !page.chips.isEmpty {
                 chips = page.chips
             }
+            feedCache[key] = CachedFeed(shelves: page.shelves, continuation: page.continuation, fetchedAt: .now)
+            guard selectedChip?.params == chip?.params else { return }
             shelves = page.shelves
             continuation = page.continuation
         } catch {
+            guard !Task.isCancelled, selectedChip?.params == chip?.params else { return }
             errorMessage = error.localizedDescription
         }
-        isLoading = false
+        if selectedChip?.params == chip?.params {
+            isLoading = false
+        }
     }
 
     private func loadMore() async {
         guard !isLoadingMore, let token = continuation else { return }
+        let activeChip = selectedChip
+        let key = cacheKey(for: activeChip)
         isLoadingMore = true
-        defer { isLoadingMore = false }
-        if let more = try? await ytm.home(continuation: token) {
+        let task = Task {
+            defer { isLoadingMore = false }
+            guard let more = try? await ytm.home(continuation: token),
+                  !Task.isCancelled,
+                  selectedChip?.params == activeChip?.params else { return }
             shelves.append(contentsOf: more.shelves)
             continuation = more.continuation
-        } else {
-            continuation = nil
+            feedCache[key] = CachedFeed(shelves: shelves, continuation: continuation, fetchedAt: .now)
+        }
+        loadMoreTask = task
+        await task.value
+    }
+}
+
+/// Immediate lightweight placeholder skeleton shown below the mood chips while an uncached chip loads.
+private struct HomeFeedSkeleton: View {
+    @State private var pulse = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            ForEach(0..<2, id: \.self) { _ in
+                VStack(alignment: .leading, spacing: 12) {
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(.secondary.opacity(pulse ? 0.22 : 0.12))
+                        .frame(width: 140, height: 20)
+                        .padding(.horizontal, 16)
+
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 14) {
+                            ForEach(0..<3, id: \.self) { _ in
+                                VStack(alignment: .leading, spacing: 8) {
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .fill(.secondary.opacity(pulse ? 0.22 : 0.12))
+                                        .frame(width: 148, height: 148)
+                                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                        .fill(.secondary.opacity(pulse ? 0.20 : 0.10))
+                                        .frame(width: 118, height: 13)
+                                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                        .fill(.secondary.opacity(pulse ? 0.15 : 0.08))
+                                        .frame(width: 82, height: 11)
+                                }
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                    }
+                    .scrollDisabled(true)
+                }
+            }
+        }
+        .onAppear {
+            withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) {
+                pulse = true
+            }
         }
     }
 }
