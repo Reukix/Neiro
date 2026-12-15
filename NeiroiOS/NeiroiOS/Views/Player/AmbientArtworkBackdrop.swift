@@ -1,4 +1,6 @@
 import CoreGraphics
+import CoreImage
+import CoreImage.CIFilterBuiltins
 import SwiftUI
 import UIKit
 
@@ -25,27 +27,72 @@ struct AmbientPalette: Equatable, Sendable {
     ])
 }
 
-/// Thread-safe cache and off-main-thread 3×3 spatial palette extractor for `AmbientArtworkBackdrop`.
+/// Thread-safe cache and off-main-thread 3×3 spatial palette + pre-blurred aura generator
+/// so Now Playing renders at locked 120 Hz ProMotion with zero live Gaussian blur cost.
 actor AmbientPaletteCache {
     static let shared = AmbientPaletteCache()
 
-    private var cache: [URL: AmbientPalette] = [:]
+    private struct Entry {
+        let palette: AmbientPalette
+        let blurredAura: UIImage?
+    }
+
+    private static let ciContext = CIContext(options: [.useSoftwareRenderer: false])
+    private var cache: [URL: Entry] = [:]
 
     func palette(for url: URL?) async -> (AmbientPalette, UIImage?) {
         guard let url else { return (.fallback, nil) }
-        let image = await ArtworkImageCache.shared.image(for: url, pixels: 180)
         if let hit = cache[url] {
-            return (hit, image)
+            return (hit.palette, hit.blurredAura)
         }
+        let image = await ArtworkImageCache.shared.image(for: url, pixels: 180)
         guard let image, let cgImage = image.cgImage else {
-            return (.fallback, image)
+            return (.fallback, nil)
         }
         let extracted = Self.extractPalette(from: cgImage)
-        if cache.count > 120 {
+        let aura = await Self.makeBlurredAura(from: cgImage)?.byPreparingForDisplay()
+        if cache.count > 80 {
             cache.removeAll(keepingCapacity: true)
         }
-        cache[url] = extracted
-        return (extracted, image)
+        cache[url] = Entry(palette: extracted, blurredAura: aura)
+        return (extracted, aura)
+    }
+
+    /// Pre-blurs a tiny 96×96 artwork copy once off the main thread so the live Metal view never
+    /// pays a per-frame full-screen Gaussian blur pass.
+    private static func makeBlurredAura(from cgImage: CGImage) -> UIImage? {
+        let side = 96
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
+        guard let ctx = CGContext(
+            data: nil,
+            width: side,
+            height: side,
+            bitsPerComponent: 8,
+            bytesPerRow: side * 4,
+            space: colorSpace,
+            bitmapInfo: bitmapInfo
+        ) else { return nil }
+        ctx.interpolationQuality = .medium
+        ctx.draw(cgImage, in: CGRect(x: 0, y: 0, width: side, height: side))
+        guard let smallCG = ctx.makeImage() else { return nil }
+
+        let input = CIImage(cgImage: smallCG)
+        let extent = input.extent
+        let saturate = CIFilter.colorControls()
+        saturate.inputImage = input
+        saturate.saturation = 1.38
+        saturate.brightness = -0.02
+
+        let clamped = (saturate.outputImage ?? input).clampedToExtent()
+        let blur = CIFilter.gaussianBlur()
+        blur.inputImage = clamped
+        blur.radius = 12
+        guard let blurred = blur.outputImage?.cropped(to: extent),
+              let outCG = ciContext.createCGImage(blurred, from: extent) else {
+            return nil
+        }
+        return UIImage(cgImage: outCG)
     }
 
     /// Downsamples the artwork into a 24×24 RGBA grid, computes saturation-weighted averages across
@@ -227,7 +274,7 @@ actor AmbientPaletteCache {
 }
 
 /// Living Apple Music-inspired fluid ambient artwork backdrop combining a 3×3 Metal-accelerated
-/// animated `MeshGradient`, a soft heavily-blurred artwork color bloom, and a gentle protective veil.
+/// animated `MeshGradient`, an off-thread pre-blurred artwork color bloom, and a subtle protective veil.
 struct AmbientArtworkBackdrop: View {
     let artworkURL: URL?
     let isPlaying: Bool
@@ -235,7 +282,7 @@ struct AmbientArtworkBackdrop: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var palette: AmbientPalette = .fallback
-    @State private var sampledImage: UIImage?
+    @State private var blurredAura: UIImage?
 
     var body: some View {
         let shape = UnevenRoundedRectangle(
@@ -248,7 +295,7 @@ struct AmbientArtworkBackdrop: View {
 
         Color.clear
             .overlay {
-                TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isPlaying || reduceMotion)) { context in
+                TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: !isPlaying || reduceMotion)) { context in
                     let t = reduceMotion ? 0.0 : context.date.timeIntervalSinceReferenceDate
                     ZStack {
                         // Layer 1: Luminous 3×3 animated color mesh mirroring the artwork's spatial palette.
@@ -261,19 +308,17 @@ struct AmbientArtworkBackdrop: View {
                         )
                         .animation(.easeInOut(duration: 0.9), value: palette)
 
-                        // Layer 2: Organic heavily-blurred artwork bloom for photographic color contours.
-                        if let sampledImage {
+                        // Layer 2: Pre-blurred tiny artwork bloom (zero per-frame blur pass!).
+                        if let blurredAura {
                             Color.clear
                                 .overlay {
-                                    Image(uiImage: sampledImage)
+                                    Image(uiImage: blurredAura)
                                         .resizable()
+                                        .interpolation(.medium)
                                         .scaledToFill()
-                                        .scaleEffect(1.45 + 0.06 * sin(t * 0.22))
-                                        .rotationEffect(.degrees(sin(t * 0.14) * 10))
-                                        .saturation(1.38)
-                                        .blur(radius: 68)
-                                        .opacity(0.38)
-                                        .blendMode(.softLight)
+                                        .scaleEffect(1.38 + 0.05 * sin(t * 0.22))
+                                        .rotationEffect(.degrees(sin(t * 0.14) * 8))
+                                        .opacity(0.32)
                                 }
                                 .clipped()
                                 .id(artworkURL)
@@ -291,6 +336,7 @@ struct AmbientArtworkBackdrop: View {
                             endPoint: .bottom
                         )
                     }
+                    .drawingGroup()
                     .animation(.easeInOut(duration: 0.75), value: artworkURL)
                 }
             }
@@ -298,11 +344,11 @@ struct AmbientArtworkBackdrop: View {
             .clipShape(shape)
             .ignoresSafeArea()
             .task(id: artworkURL) {
-                let (nextPalette, nextImage) = await AmbientPaletteCache.shared.palette(for: artworkURL)
+                let (nextPalette, nextAura) = await AmbientPaletteCache.shared.palette(for: artworkURL)
                 guard !Task.isCancelled else { return }
                 withAnimation(.easeInOut(duration: 0.85)) {
                     palette = nextPalette
-                    sampledImage = nextImage
+                    blurredAura = nextAura
                 }
             }
     }

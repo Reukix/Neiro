@@ -21,3 +21,12 @@
 "Custom" = "Custom";
 "Live Lyrics in Dynamic Island" = "Live Lyrics in Dynamic Island";
 "Prefer Translation in Dynamic Island" = "Prefer Translation in Dynamic Island";
+"Audio Quality" = "Audio Quality";
+"Highest (256k / Opus)" = "Highest (256k / Opus)";
+"High (Opus ~160k)" = "High (Opus ~160k)";
+"Standard (AAC 128k)" = "Standard (AAC 128k)";
+"Data Saver (48–70k)" = "Data Saver (48–70k)";
+"AudioQuality.highest.desc" = "Prefers YouTube Music Premium 256 kbps AAC (itag 141) when signed in, falling back to Opus (~160 kbps) or AAC 128 kbps.";
+"AudioQuality.high.desc" = "Uses Opus VBR (~130–160 kbps, itag 251) for transparent quality, falling back to AAC 128 kbps.";
+"AudioQuality.standard.desc" = "Uses native hardware-decoded AAC-LC (128 kbps, itag 140) for lowest battery usage and instant playback.";
+"AudioQuality.low.desc" = "Uses low-bitrate AAC/Opus (~48–70 kbps) to save mobile data on cellular connections.";

@@ -150,7 +150,13 @@ struct SettingsSheet: View {
                     }
                 }
 
-                Section("Playback") {
+                Section {
+                    Picker("Audio Quality", selection: $player.audioQuality) {
+                        ForEach(AudioQuality.allCases, id: \.self) { tier in
+                            Text(tier.displayName).tag(tier)
+                        }
+                    }
+
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
                             Text("Crossfade")
@@ -162,9 +168,12 @@ struct SettingsSheet: View {
                         Slider(value: $player.crossfadeSeconds, in: 0...12, step: 1)
                     }
 
-                    Toggle("Prefer Opus Audio (itag 251)", isOn: $player.preferOpus)
                     Toggle("Loudness Normalization", isOn: $player.normalizeLoudness)
                     Toggle("Autoplay Similar Songs", isOn: $player.autoplayEnabled)
+                } header: {
+                    Text("Playback")
+                } footer: {
+                    Text(player.audioQuality.detailDescription)
                 }
 
                 Section("About") {

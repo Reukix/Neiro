@@ -87,7 +87,15 @@
 "Playback" = "播放";
 "Crossfade" = "交叉淡化";
 "Off" = "关闭";
-"Prefer Opus Audio (itag 251)" = "优先使用 Opus 音频 (itag 251)";
+"Audio Quality" = "播放音质";
+"Highest (256k / Opus)" = "极高音质 (256k / Opus)";
+"High (Opus ~160k)" = "高音质 (Opus ~160k)";
+"Standard (AAC 128k)" = "标准音质 (AAC 128k)";
+"Data Saver (48–70k)" = "省流量 (48–70k)";
+"AudioQuality.highest.desc" = "登录 YouTube Music Premium 时优先播放 256 kbps 高码率 AAC (itag 141)，不可用时自动回落至 Opus (~160k) 或 AAC 128k。";
+"AudioQuality.high.desc" = "优先使用 Opus VBR (~130–160 kbps，itag 251)，同等码率下解析力更高。";
+"AudioQuality.standard.desc" = "使用原生硬解 AAC-LC (128 kbps，itag 140)，最省电且起播迅速。";
+"AudioQuality.low.desc" = "使用低码率 AAC/Opus (~48–70 kbps)，适合移动网络下节省流量。";
 "Loudness Normalization" = "响度均衡";
 "Autoplay Similar Songs" = "自动续播相似歌曲";
 "Up Next" = "待播清单";

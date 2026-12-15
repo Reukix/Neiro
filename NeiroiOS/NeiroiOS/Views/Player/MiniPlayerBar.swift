@@ -58,23 +58,32 @@ struct MiniPlayerBar: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
 
-                // Thin live progress bar along the bottom edge.
-                GeometryReader { geo in
-                    let progress = player.duration > 0 ? min(max(player.position / player.duration, 0), 1) : 0
-                    ZStack(alignment: .leading) {
-                        Rectangle().fill(.primary.opacity(0.08))
-                        Rectangle()
-                            .fill(theme.accent)
-                            .frame(width: geo.size.width * progress)
-                    }
-                }
-                .frame(height: 2)
+                // Isolated 2pt progress bar so 5 Hz position updates never re-diff the whole mini player.
+                MiniPlayerProgressBar()
+                    .frame(height: 2)
             }
             .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             .shadow(color: .black.opacity(0.18), radius: 12, y: 4)
             .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             .onTapGesture(perform: onOpen)
+        }
+    }
+}
+
+private struct MiniPlayerProgressBar: View {
+    @Environment(PlayerEngine.self) private var player
+    @Environment(ThemeStore.self) private var theme
+
+    var body: some View {
+        GeometryReader { geo in
+            let progress = player.duration > 0 ? min(max(player.position / player.duration, 0), 1) : 0
+            ZStack(alignment: .leading) {
+                Rectangle().fill(.primary.opacity(0.08))
+                Rectangle()
+                    .fill(theme.accent)
+                    .frame(width: geo.size.width * progress)
+            }
         }
     }
 }

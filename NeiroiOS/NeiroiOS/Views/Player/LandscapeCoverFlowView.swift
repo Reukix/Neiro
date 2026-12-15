@@ -208,12 +208,29 @@ struct LandscapeCoverFlowView: View {
                     let opacity = absD > 5.2 ? max(0, 1 - (absD - 5.2) / 1.3) : 1.0
                     let isCenter = absD < 0.35
 
-                    coverFlowCardWithReflection(
+                    CoverFlowCardSurface(
                         entry: entry,
-                        index: index,
                         cardSize: cardSize,
                         reflectionHeight: reflectionHeight,
-                        isCenter: isCenter
+                        isCenter: isCenter,
+                        showShadow: absD < 1.5,
+                        isResolvingPlay: resolvingPlayID == entry.id,
+                        colorScheme: colorScheme,
+                        onTapCard: {
+                            if isCenter {
+                                openOrPlayEntry(entry, at: index)
+                            } else {
+                                UISelectionFeedbackGenerator().selectionChanged()
+                                withAnimation(.spring(response: 0.38, dampingFraction: 0.84)) {
+                                    selectedIndex = index
+                                    dragProgress = 0
+                                }
+                                lastHapticIndex = index
+                            }
+                        },
+                        onTapPlay: {
+                            playEntry(entry, at: index)
+                        }
                     )
                     .rotation3DEffect(
                         .degrees(angle),
@@ -246,8 +263,7 @@ struct LandscapeCoverFlowView: View {
                 .padding(.vertical, 4)
                 .background(
                     Capsule()
-                        .fill(stageBackground.opacity(0.68))
-                        .blur(radius: 10)
+                        .fill(stageBackground.opacity(0.84))
                 )
                 .frame(maxWidth: min(stageWidth * 0.48, 340))
                 .offset(y: cardSize * 0.50 + 18)
@@ -282,108 +298,6 @@ struct LandscapeCoverFlowView: View {
                     lastHapticIndex = target
                 }
         )
-    }
-
-    private func coverFlowCardWithReflection(
-        entry: Entry,
-        index: Int,
-        cardSize: CGFloat,
-        reflectionHeight: CGFloat,
-        isCenter: Bool
-    ) -> some View {
-        VStack(spacing: 1) {
-            // Main square album/playlist cover
-            ZStack {
-                ArtworkView(url: entry.artworkURL, cornerRadius: 5, pixelSize: 544)
-                    .frame(width: cardSize, height: cardSize)
-
-                // Top-left subtle media kind badge & top-right Play action badge on centered card
-                VStack {
-                    HStack {
-                        Image(systemName: entry.badgeIcon)
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .frame(width: 22, height: 22)
-                            .background(.black.opacity(0.32), in: Circle())
-
-                        Spacer()
-
-                        if isCenter {
-                            Button {
-                                playEntry(entry, at: index)
-                            } label: {
-                                ZStack {
-                                    Circle()
-                                        .fill(.black.opacity(0.62))
-                                        .frame(width: 32, height: 32)
-                                        .overlay(
-                                            Circle().strokeBorder(.white.opacity(0.24), lineWidth: 0.75)
-                                        )
-                                    if resolvingPlayID == entry.id {
-                                        ProgressView()
-                                            .tint(.white)
-                                            .scaleEffect(0.7)
-                                    } else {
-                                        Image(systemName: "play.fill")
-                                            .font(.system(size: 13, weight: .bold))
-                                            .foregroundStyle(.white)
-                                            .offset(x: 1)
-                                    }
-                                }
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Play")
-                            .transition(.scale.combined(with: .opacity))
-                        }
-                    }
-                    .padding(8)
-                    Spacer()
-                }
-                .frame(width: cardSize, height: cardSize)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .strokeBorder(
-                        colorScheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.08),
-                        lineWidth: 0.6
-                    )
-            )
-            .shadow(
-                color: .black.opacity(isCenter ? (colorScheme == .dark ? 0.55 : 0.24) : 0.14),
-                radius: isCenter ? 16 : 6,
-                y: isCenter ? 8 : 3
-            )
-            .contentShape(Rectangle())
-            .onTapGesture {
-                if isCenter {
-                    openOrPlayEntry(entry, at: index)
-                } else {
-                    UISelectionFeedbackGenerator().selectionChanged()
-                    withAnimation(.spring(response: 0.38, dampingFraction: 0.84)) {
-                        selectedIndex = index
-                        dragProgress = 0
-                    }
-                    lastHapticIndex = index
-                }
-            }
-
-            // Mirrored glossy floor reflection tilted in lockstep with the cover above (shares 544px cache)
-            ArtworkView(url: entry.artworkURL, cornerRadius: 5, pixelSize: 544)
-                .frame(width: cardSize, height: cardSize)
-                .scaleEffect(y: -1)
-                .frame(width: cardSize, height: reflectionHeight, alignment: .top)
-                .clipped()
-                .opacity(colorScheme == .dark ? 0.34 : 0.42)
-                .mask(
-                    LinearGradient(
-                        colors: [.black.opacity(0.9), .black.opacity(0.32), .clear],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
-                .allowsHitTesting(false)
-        }
     }
 
     @ViewBuilder
@@ -795,5 +709,145 @@ struct LandscapeCoverFlowView: View {
         case .button:
             nil
         }
+    }
+}
+
+/// Hardware-composited 3D Cover Flow card + mirrored reflection backed by a single cached `UIImage`
+/// lookup per card so swiping stays locked at 120 Hz ProMotion.
+private struct CoverFlowCardSurface: View {
+    let entry: LandscapeCoverFlowView.Entry
+    let cardSize: CGFloat
+    let reflectionHeight: CGFloat
+    let isCenter: Bool
+    let showShadow: Bool
+    let isResolvingPlay: Bool
+    let colorScheme: ColorScheme
+    let onTapCard: () -> Void
+    let onTapPlay: () -> Void
+
+    @State private var loadedImage: UIImage?
+    @State private var loadedKey: URL?
+
+    var body: some View {
+        let upgraded = entry.artworkURL?.upgradedArtworkURL(pixels: 544)
+        let displayed = (loadedKey == upgraded ? loadedImage : nil) ?? upgraded.flatMap(ArtworkImageCache.cachedImage)
+
+        ZStack(alignment: .top) {
+            // Pure SwiftUI cover + mirrored reflection flattened to a single Metal quad for 120 Hz 3D sweeps.
+            VStack(spacing: 1) {
+                coverArtwork(displayed)
+                    .frame(width: cardSize, height: cardSize)
+                    .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            .strokeBorder(
+                                colorScheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.08),
+                                lineWidth: 0.6
+                            )
+                    )
+
+                coverArtwork(displayed)
+                    .frame(width: cardSize, height: cardSize)
+                    .scaleEffect(y: -1)
+                    .frame(width: cardSize, height: reflectionHeight, alignment: .top)
+                    .clipped()
+                    .opacity(colorScheme == .dark ? 0.34 : 0.42)
+                    .mask(
+                        LinearGradient(
+                            colors: [.black.opacity(0.9), .black.opacity(0.32), .clear],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .allowsHitTesting(false)
+            }
+            .drawingGroup(opaque: false)
+            .shadow(
+                color: showShadow ? .black.opacity(isCenter ? (colorScheme == .dark ? 0.55 : 0.24) : 0.14) : .clear,
+                radius: isCenter ? 14 : 5,
+                y: isCenter ? 7 : 2
+            )
+
+            // Interactive top tap target & badges kept outside drawingGroup so UIKit ProgressView renders cleanly.
+            VStack {
+                HStack {
+                    Image(systemName: entry.badgeIcon)
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 22, height: 22)
+                        .background(.black.opacity(0.32), in: Circle())
+
+                    Spacer()
+
+                    if isCenter {
+                        Button(action: onTapPlay) {
+                            ZStack {
+                                Circle()
+                                    .fill(.black.opacity(0.62))
+                                    .frame(width: 32, height: 32)
+                                    .overlay(
+                                        Circle().strokeBorder(.white.opacity(0.24), lineWidth: 0.75)
+                                    )
+                                if isResolvingPlay {
+                                    ProgressView()
+                                        .tint(.white)
+                                        .scaleEffect(0.7)
+                                } else {
+                                    Image(systemName: "play.fill")
+                                        .font(.system(size: 13, weight: .bold))
+                                        .foregroundStyle(.white)
+                                        .offset(x: 1)
+                                }
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Play")
+                    }
+                }
+                .padding(8)
+                Spacer()
+            }
+            .frame(width: cardSize, height: cardSize)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: onTapCard)
+        }
+        .task(id: upgraded) {
+            guard let raw = entry.artworkURL, let key = upgraded else {
+                loadedImage = nil
+                loadedKey = nil
+                return
+            }
+            if let hit = ArtworkImageCache.cachedImage(for: key) {
+                loadedImage = hit
+                loadedKey = key
+                return
+            }
+            let fetched = await ArtworkImageCache.shared.image(for: raw, pixels: 544)
+            guard !Task.isCancelled else { return }
+            loadedImage = fetched
+            loadedKey = key
+        }
+    }
+
+    @ViewBuilder
+    private func coverArtwork(_ image: UIImage?) -> some View {
+        Color.clear
+            .overlay {
+                if let image {
+                    Image(uiImage: image)
+                        .resizable()
+                        .interpolation(.high)
+                        .scaledToFill()
+                } else {
+                    Rectangle()
+                        .fill(.quaternary)
+                        .overlay {
+                            Image(systemName: entry.badgeIcon)
+                                .font(.title2)
+                                .foregroundStyle(.tertiary)
+                        }
+                }
+            }
+            .clipped()
     }
 }

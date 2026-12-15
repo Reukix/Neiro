@@ -155,8 +155,14 @@ public actor YTMClient {
     /// where the song has it: its `playlist` is for serving over HTTP, with its `opusInitSegment` and
     /// `opusFragment(of:at:)`, as AVFoundation won't take HLS segments from a resource loader.
     public func stream(videoID: String, opus: Bool = false) async throws -> ResolvedStream {
+        try await stream(videoID: videoID, quality: opus ? .high : .standard, allowOpus: opus)
+    }
+
+    /// Resolves a playable audio stream matching `quality` (`highest` prefers Premium 256 kbps AAC itag 141
+    /// then Opus 251, `high` prefers Opus 251, `standard` uses AAC 140, `low` uses Data Saver 48–70 kbps).
+    public func stream(videoID: String, quality: AudioQuality, allowOpus: Bool = true) async throws -> ResolvedStream {
         async let tracking = playbackTracking(videoID)
-        var stream = try await resolveStream(videoID: videoID, opus: opus)
+        var stream = try await resolveStream(videoID: videoID, quality: quality, allowOpus: allowOpus)
         if stream.tracking == nil { stream.tracking = await tracking }
         return await withPlaylist(stream)
     }

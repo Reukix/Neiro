@@ -298,6 +298,19 @@ public struct AudioClip: Sendable {
     public let startsAt: TimeInterval
 }
 
+/// Selectable audio quality tier for YouTube Music streaming.
+public enum AudioQuality: String, CaseIterable, Sendable, Hashable {
+    /// Highest available: YouTube Music Premium 256 kbps AAC (`itag 141`) when signed in with Premium,
+    /// falling back to Opus (`itag 251`, ~160 kbps VBR) and AAC (`itag 140`, 128 kbps).
+    case highest
+    /// High quality Opus (`itag 251`, ~130–160 kbps VBR), falling back to AAC 128 kbps.
+    case high
+    /// Standard AAC-LC (`itag 140`, 128 kbps) — native hardware decoding.
+    case standard
+    /// Data Saver (~48–70 kbps: AAC `itag 139` / Opus `itag 250` / `249`).
+    case low
+}
+
 public struct ResolvedStream: Sendable, Hashable {
     public let url: URL
     /// On air now (a 24/7 radio, a set as it's broadcast): no length, nothing to seek to.
@@ -305,6 +318,8 @@ public struct ResolvedStream: Sendable, Hashable {
     /// An HLS master playlist rather than an AAC file (itag 140).
     public let isHLS: Bool
     public let mimeType: String
+    /// YouTube format itag (e.g. 141 = AAC 256k, 251 = Opus ~160k, 140 = AAC 128k, 139 = AAC 48k); nil for HLS.
+    public let itag: Int?
     /// Bits per second (average where YouTube gives it); nil for HLS.
     public let bitrate: Int?
     /// Bytes; nil for HLS.
@@ -330,7 +345,7 @@ public struct ResolvedStream: Sendable, Hashable {
     var indexRange: ClosedRange<Int64>?
     /// The file's segments, from its index: where `clip(of:seconds:atEnd:)` finds a song's ends.
     var segments: [YTMClient.Segment]?
-    /// For Opus (itag 251, in WebM): how its segments become MP4 fragments, which AVFoundation plays.
+    /// For Opus (itag 251/250/249, in WebM): how its segments become MP4 fragments, which AVFoundation plays.
     var opus: OpusRemux.Head?
 
     /// For Opus: the MP4 header its playlist's segments (`opusFragment(of:at:)`) play under. Nil for AAC.
@@ -338,7 +353,7 @@ public struct ResolvedStream: Sendable, Hashable {
 
     /// A downloaded file on this Mac: it plays as it is, offline, and nothing reports the play.
     public static func local(_ file: URL, duration: TimeInterval?, loudnessDb: Double?) -> ResolvedStream {
-        ResolvedStream(url: file, isHLS: false, mimeType: "audio/mp4", bitrate: nil, contentLength: nil,
+        ResolvedStream(url: file, isHLS: false, mimeType: "audio/mp4", itag: nil, bitrate: nil, contentLength: nil,
                        duration: duration, loudnessDb: loudnessDb, expiresAt: nil, hlsURL: nil)
     }
 }

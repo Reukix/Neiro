@@ -13,20 +13,29 @@ extension YTMClient {
     static let cutOffOffset: Int64 = 1 << 20
 
     func resolveStream(videoID: String, opus: Bool = false) async throws -> ResolvedStream {
+        try await resolveStream(videoID: videoID, quality: opus ? .high : .standard, allowOpus: opus)
+    }
+
+    func resolveStream(videoID: String, quality: AudioQuality, allowOpus: Bool = true) async throws -> ResolvedStream {
+        // For `.highest` with a signed-in Premium account, prefer 256 kbps AAC (itag 141) first.
+        if quality == .highest, let premium = try await accountStream(videoID, preferredItags: [141]) {
+            return premium
+        }
         do {
-            return try await anonymousStream(videoID, opus: opus)
+            return try await anonymousStream(videoID, quality: quality, allowOpus: allowOpus)
         } catch {
-            if let stream = try await accountStream(videoID) { return stream }
+            let webItags = quality == .highest ? [141, 140] : (quality == .low ? [139, 140] : [140])
+            if let stream = try await accountStream(videoID, preferredItags: webItags) { return stream }
             throw error
         }
     }
 
     /// The account's web player's stream, or nil where it has none to give: not Premium (known,
     /// or found out by a cut-off file), refused, or failed.
-    private func accountStream(_ videoID: String) async throws -> ResolvedStream? {
+    private func accountStream(_ videoID: String, preferredItags: [Int] = [140]) async throws -> ResolvedStream? {
         guard auth != nil, isPremium != false, cutOff[ClientProfile.webRemix.name] != true else { return nil }
         do {
-            let stream = try await webStream(videoID: videoID)
+            let stream = try await webStream(videoID: videoID, preferredItags: preferredItags)
             return await isCutOff(stream, client: .webRemix, at: (stream.contentLength ?? 0) - 1024) ? nil : stream
         } catch YTMError.signedOut {
             throw YTMError.signedOut
@@ -36,16 +45,16 @@ extension YTMClient {
     }
 
     /// visionOS, then iOS Producer for what visionOS calls unplayable, with no account's visitor ID.
-    private func anonymousStream(_ videoID: String, opus: Bool) async throws -> ResolvedStream {
+    private func anonymousStream(_ videoID: String, quality: AudioQuality, allowOpus: Bool) async throws -> ResolvedStream {
         let visitorData = await anonymousVisitorData()
         do {
             let player = try await player(videoID, as: .visionOS, visitorData: visitorData)
-            return try await stream(from: player, client: .visionOS, opus: opus)
+            return try await stream(from: player, client: .visionOS, quality: quality, allowOpus: allowOpus)
         } catch YTMError.unplayable(let reason) {
             // visionOS answers a "Made for Kids" song as it does a missing one; iOS Producer
             // plays the former. Otherwise the first answer stands.
             guard let player = try? await player(videoID, as: .iosProducer, visitorData: visitorData),
-                  let stream = try? await stream(from: player, client: .iosProducer, opus: opus) else {
+                  let stream = try? await stream(from: player, client: .iosProducer, quality: quality, allowOpus: allowOpus) else {
                 throw YTMError.unplayable(reason)
             }
             return stream
@@ -83,12 +92,12 @@ extension YTMClient {
     /// version's STS; itag 140, with its challenges solved. Anonymous or without Premium,
     /// googlevideo refuses these files past ~1 MiB (no PO token), which `isCutOff` at the file's
     /// end catches.
-    func webStream(videoID: String) async throws -> ResolvedStream {
+    func webStream(videoID: String, preferredItags: [Int] = [140]) async throws -> ResolvedStream {
         let player = try await webPlayer(videoID)
         // Live: its itag 140 is the live edge, not a file, and googlevideo refuses (403) this client's
         // HLS without the web player's token. The app clients' HLS plays: on to them.
         if Self.isLive(player) { throw YTMError.noAudioStream }
-        guard let format = Self.audioFormat(player, itag: 140),
+        guard let format = preferredItags.lazy.compactMap({ Self.audioFormat(player, itag: $0) }).first,
               let link = ChallengedURL(format: format) else { throw YTMError.noAudioStream }
         let answers = try await solver.solve(n: link.n.map { [$0] } ?? [], sig: link.sig.map { [$0] } ?? [])
         guard let url = link.solved(answers) else { throw ChallengeSolver.failure("unanswered challenge") }
@@ -117,14 +126,50 @@ extension YTMClient {
     /// instead; always HLS when live (a live stream's itag 140 is its live edge, which AVPlayer can't play
     /// as a file). The cut-off is probed on the file that would play: a refused Opus file's AAC can pass.
     func stream(from player: JSON, client: ClientProfile, opus: Bool = false) async throws -> ResolvedStream {
+        try await stream(from: player, client: client, quality: opus ? .high : .standard, allowOpus: opus)
+    }
+
+    func stream(
+        from player: JSON,
+        client: ClientProfile,
+        quality: AudioQuality,
+        allowOpus: Bool = true
+    ) async throws -> ResolvedStream {
         let hls = Self.hlsStream(player)
         if Self.isLive(player) {
             guard var hls else { throw YTMError.noAudioStream }
             hls.isLive = true
             return hls
         }
-        let opusFile = opus ? await opusStream(player) : nil
-        guard let file = opusFile ?? Self.fileStream(player) else {
+
+        let selectedFile: ResolvedStream?
+        switch quality {
+        case .highest:
+            if let aac256 = Self.fileStream(player, itag: 141) {
+                selectedFile = aac256
+            } else if allowOpus, let opus251 = await opusStream(player, itag: 251) {
+                selectedFile = opus251
+            } else {
+                selectedFile = Self.fileStream(player, itag: 140)
+            }
+        case .high:
+            let opusFile = allowOpus ? await opusStream(player, itag: 251) : nil
+            selectedFile = opusFile ?? Self.fileStream(player, itag: 140)
+        case .standard:
+            selectedFile = Self.fileStream(player, itag: 140)
+        case .low:
+            if let aacLow = Self.fileStream(player, itag: 139) {
+                selectedFile = aacLow
+            } else if allowOpus, let opus70 = await opusStream(player, itag: 250) {
+                selectedFile = opus70
+            } else if allowOpus, let opus50 = await opusStream(player, itag: 249) {
+                selectedFile = opus50
+            } else {
+                selectedFile = Self.fileStream(player, itag: 140)
+            }
+        }
+
+        guard let file = selectedFile else {
             guard let hls else { throw YTMError.noAudioStream }
             return hls
         }
@@ -132,10 +177,10 @@ extension YTMClient {
         return file
     }
 
-    /// itag 251 with its playlist, read from the WebM file's header and index (its first few hundred
-    /// bytes); nil where the song has no Opus or its header won't read, and AAC plays.
-    func opusStream(_ player: JSON) async -> ResolvedStream? {
-        guard let f = Self.audioFormat(player, itag: 251), let url = URL(string: f["url"].string ?? ""),
+    /// Opus WebM (`itag 251` ~160k, `250` ~70k, or `249` ~50k) with its fMP4 remux playlist, read
+    /// from the WebM header and index; nil where unavailable so AAC plays instead.
+    func opusStream(_ player: JSON, itag: Int = 251) async -> ResolvedStream? {
+        guard let f = Self.audioFormat(player, itag: itag), let url = URL(string: f["url"].string ?? ""),
               let length = f["contentLength"].string.flatMap({ Int64($0) }),
               let index = Self.byteRange(f["indexRange"]),
               let head = try? await bytes(of: url, 0...index.upperBound, timeout: 10),
@@ -184,9 +229,9 @@ extension YTMClient {
 
     // MARK: Reading the player response
 
-    /// itag 140 (AAC-LC 128 kbps in MP4) with a plain URL.
-    static func fileStream(_ player: JSON) -> ResolvedStream? {
-        guard let f = audioFormat(player, itag: 140), let url = URL(string: f["url"].string ?? "") else { return nil }
+    /// An audio file stream (`itag 141` AAC 256k, `140` AAC 128k, `139` AAC 48k) with a plain URL.
+    static func fileStream(_ player: JSON, itag: Int = 140) -> ResolvedStream? {
+        guard let f = audioFormat(player, itag: itag), let url = URL(string: f["url"].string ?? "") else { return nil }
         return fileStream(f, url: url, player: player)
     }
 
@@ -201,6 +246,7 @@ extension YTMClient {
     static func fileStream(_ f: JSON, url: URL, player: JSON) -> ResolvedStream {
         ResolvedStream(
             url: url, isHLS: false, mimeType: f["mimeType"].string ?? "audio/mp4",
+            itag: f["itag"].int,
             bitrate: f["averageBitrate"].int ?? f["bitrate"].int,
             contentLength: f["contentLength"].string.flatMap { Int64($0) },
             duration: f["approxDurationMs"].double.map { $0 / 1000 } ?? player["videoDetails"]["lengthSeconds"].double,
@@ -219,7 +265,7 @@ extension YTMClient {
     static func hlsStream(_ player: JSON) -> ResolvedStream? {
         guard let url = hlsURL(player) else { return nil }
         return ResolvedStream(
-            url: url, isHLS: true, mimeType: "application/vnd.apple.mpegurl", bitrate: nil, contentLength: nil,
+            url: url, isHLS: true, mimeType: "application/vnd.apple.mpegurl", itag: nil, bitrate: nil, contentLength: nil,
             duration: player["videoDetails"]["lengthSeconds"].double, loudnessDb: trackLoudness(player),
             expiresAt: expiry(url), hlsURL: url
         )

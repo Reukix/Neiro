@@ -5,18 +5,39 @@ import UIKit
 
 extension URL {
     /// Rewrites YouTube Music / Google CDN thumbnail URLs (`=w60-h60`, `=s60`, `i.ytimg.com`) to a
-    /// crisp 3x-Retina pixel size so covers never appear blurry on iPhone displays.
+    /// crisp 3x-Retina pixel size using fast zero-regex scanning safe for 120 Hz scroll evaluation.
     func upgradedArtworkURL(pixels: Int) -> URL {
         if host == "i.ytimg.com", pathComponents.count == 4, pathComponents[1] == "vi" {
             let target = pixels > 480 ? "maxresdefault.jpg" : "hqdefault.jpg"
             return URL(string: "https://i.ytimg.com/vi/\(pathComponents[2])/\(target)") ?? self
         }
         let raw = absoluteString
-        if let range = raw.range(of: #"=w\d+-h\d+"#, options: .regularExpression) {
-            return URL(string: raw.replacingCharacters(in: range, with: "=w\(pixels)-h\(pixels)")) ?? self
-        }
-        if let range = raw.range(of: #"=s\d+"#, options: .regularExpression) {
-            return URL(string: raw.replacingCharacters(in: range, with: "=s\(pixels)")) ?? self
+        if let eqIdx = raw.lastIndex(of: "=") {
+            let suffix = raw[eqIdx...]
+            if suffix.hasPrefix("=w"), let hIdx = suffix.range(of: "-h") {
+                var end = hIdx.upperBound
+                while end < raw.endIndex, raw[end].isASCII, raw[end].isNumber {
+                    end = raw.index(after: end)
+                }
+                if end > hIdx.upperBound {
+                    var rewritten = String(raw[..<eqIdx])
+                    rewritten.append("=w\(pixels)-h\(pixels)")
+                    rewritten.append(contentsOf: raw[end...])
+                    return URL(string: rewritten) ?? self
+                }
+            } else if suffix.hasPrefix("=s") {
+                var end = raw.index(eqIdx, offsetBy: 2)
+                let digitsStart = end
+                while end < raw.endIndex, raw[end].isASCII, raw[end].isNumber {
+                    end = raw.index(after: end)
+                }
+                if end > digitsStart {
+                    var rewritten = String(raw[..<eqIdx])
+                    rewritten.append("=s\(pixels)")
+                    rewritten.append(contentsOf: raw[end...])
+                    return URL(string: rewritten) ?? self
+                }
+            }
         }
         return self
     }
@@ -81,10 +102,16 @@ actor ArtworkImageCache {
             kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceThumbnailMaxPixelSize: maxPixels,
         ]
-        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
-            return UIImage(data: data)
+        let decoded: UIImage
+        if let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) {
+            decoded = UIImage(cgImage: cgImage)
+        } else if let fallback = UIImage(data: data) {
+            decoded = fallback
+        } else {
+            return nil
         }
-        return UIImage(cgImage: cgImage)
+        // Pre-decompress into a GPU-ready bitmap off the main thread to eliminate scroll-in hitches.
+        return await decoded.byPreparingForDisplay() ?? decoded
     }
 }
 

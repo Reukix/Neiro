@@ -17,8 +17,7 @@ struct ArtistDetailView: View {
     @State private var isSubscribed = false
     @State private var isLoading = true
     @State private var errorMessage: String?
-    @State private var scrollOffset: CGFloat = 0
-    @State private var navTopInset: CGFloat = 56
+    @State private var headerState = ScrollHeaderState()
     @State private var containerSize: CGSize = CGSize(width: 393, height: 844)
 
     private var isWide: Bool {
@@ -30,12 +29,6 @@ struct ArtistDetailView: View {
     }
     private let portraitTopGap: CGFloat = 6
 
-    private var mergeProgress: CGFloat {
-        if isWide { return scrollOffset > 80 ? 1 : 0 }
-        let travel = max(navTopInset + portraitTopGap + portraitSize / 2 - 29.5, 80)
-        return min(max(scrollOffset / travel, 0), 1)
-    }
-
     var body: some View {
         ZStack(alignment: .top) {
             contentView
@@ -46,8 +39,7 @@ struct ArtistDetailView: View {
                     baseSize: portraitSize,
                     baseCornerRadius: page.isChannel ? 18 : portraitSize / 2,
                     isCircular: !page.isChannel,
-                    scrollOffset: scrollOffset,
-                    navTopInset: navTopInset,
+                    state: headerState,
                     topGap: portraitTopGap
                 )
             }
@@ -59,13 +51,16 @@ struct ArtistDetailView: View {
         }
         .navigationBarTitleDisplayMode(.inline)
         .toolbarVisibility(.visible, for: .navigationBar)
-        .toolbarBackground((isWide || mergeProgress > 0.85) ? .automatic : .hidden, for: .navigationBar)
+        .toolbarBackground((isWide || headerState.isNavBarRevealed) ? .automatic : .hidden, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .principal) {
-                Text(page?.name ?? initialName ?? "")
-                    .font(.headline)
-                    .lineLimit(1)
-                    .opacity(isWide ? (scrollOffset > 120 ? 1 : 0) : Double(min(max((mergeProgress - 0.78) / 0.22, 0), 1)))
+                ScrollRevealNavTitle(
+                    title: page?.name ?? initialName ?? "",
+                    state: headerState,
+                    artworkSize: portraitSize,
+                    topGap: portraitTopGap,
+                    isWide: isWide
+                )
             }
         }
         .task {
@@ -127,10 +122,13 @@ struct ArtistDetailView: View {
                     topInset: geo.contentInsets.top
                 )
             } action: { _, metrics in
-                scrollOffset = metrics.offset
-                if metrics.topInset > 0 {
-                    navTopInset = metrics.topInset
-                }
+                headerState.update(
+                    offset: metrics.offset,
+                    topInset: metrics.topInset,
+                    artworkSize: portraitSize,
+                    topGap: portraitTopGap,
+                    isWide: isWide
+                )
             }
             .refreshable {
                 await load()

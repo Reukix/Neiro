@@ -25,6 +25,7 @@ final class PlayerEngine {
     private static let indexStorageKey = "neiro.ios.savedIndex"
     private static let crossfadeStorageKey = "neiro.ios.crossfadeSeconds"
     private static let opusStorageKey = "neiro.ios.preferOpus"
+    private static let qualityStorageKey = "neiro.ios.audioQuality"
     private static let loudnessStorageKey = "neiro.ios.normalizeLoudness"
     private static let autoplayStorageKey = "neiro.ios.autoplay"
 
@@ -38,6 +39,7 @@ final class PlayerEngine {
     private(set) var position: TimeInterval = 0
     private(set) var duration: TimeInterval = 0
     private(set) var errorMessage: String?
+    private(set) var activeQualityBadge: String?
 
     var shuffleEnabled = false
     var repeatMode: RepeatMode = .off
@@ -51,8 +53,20 @@ final class PlayerEngine {
             UserDefaults.standard.set(clamped, forKey: Self.crossfadeStorageKey)
         }
     }
-    var preferOpus: Bool {
-        didSet { UserDefaults.standard.set(preferOpus, forKey: Self.opusStorageKey) }
+    var audioQuality: AudioQuality {
+        didSet {
+            guard oldValue != audioQuality else { return }
+            UserDefaults.standard.set(audioQuality.rawValue, forKey: Self.qualityStorageKey)
+            preloadedNext = nil
+            if let song = current, decks[activeDeck].currentItem != nil {
+                let resumeAt = position
+                let shouldAutoPlay = isPlaying
+                Task { [weak self] in
+                    await self?.reloadCurrentAt(resumeAt, song: song, forceDirectFallback: false, shouldPlay: shouldAutoPlay)
+                }
+            }
+            schedulePreloadNext()
+        }
     }
     var normalizeLoudness: Bool {
         didSet {
@@ -117,7 +131,13 @@ final class PlayerEngine {
 
         let defaults = UserDefaults.standard
         self.crossfadeSeconds = defaults.object(forKey: Self.crossfadeStorageKey) as? Double ?? 4.0
-        self.preferOpus = defaults.object(forKey: Self.opusStorageKey) as? Bool ?? true
+        if let savedQuality = defaults.string(forKey: Self.qualityStorageKey).flatMap(AudioQuality.init) {
+            self.audioQuality = savedQuality
+        } else if defaults.object(forKey: Self.opusStorageKey) as? Bool == false {
+            self.audioQuality = .standard
+        } else {
+            self.audioQuality = .highest
+        }
         self.normalizeLoudness = defaults.object(forKey: Self.loudnessStorageKey) as? Bool ?? true
         self.autoplayEnabled = defaults.object(forKey: Self.autoplayStorageKey) as? Bool ?? true
 
@@ -439,14 +459,19 @@ final class PlayerEngine {
         }
     }
 
-    private func reloadCurrentAt(_ time: TimeInterval, song: QueueItem, forceDirectFallback: Bool) async {
+    private func reloadCurrentAt(
+        _ time: TimeInterval,
+        song: QueueItem,
+        forceDirectFallback: Bool,
+        shouldPlay: Bool = true
+    ) async {
         do {
             let stream = try await resolveStream(for: song.videoID, forceAAC: forceDirectFallback)
             guard current?.id == song.id else { return }
-            try await startStream(stream, on: activeDeck, seekTo: time, preferDirectURL: forceDirectFallback)
+            try await startStream(stream, on: activeDeck, seekTo: time, preferDirectURL: forceDirectFallback, autoPlay: shouldPlay)
             errorMessage = nil
             isLoading = false
-            isPlaying = true
+            isPlaying = shouldPlay
             syncNowPlaying()
         } catch {
             isLoading = false
@@ -494,9 +519,12 @@ final class PlayerEngine {
     }
 
     private func resolveStream(for videoID: String, forceAAC: Bool) async throws -> ResolvedStream {
-        let wantOpus = preferOpus && !forceAAC
+        let effectiveQuality: AudioQuality = forceAAC && (audioQuality == .highest || audioQuality == .high)
+            ? .standard
+            : audioQuality
+        let wantOpus = !forceAAC && (effectiveQuality == .highest || effectiveQuality == .high || effectiveQuality == .low)
         let opusReady = wantOpus ? await opusServer.start() : false
-        return try await ytm.stream(videoID: videoID, opus: opusReady)
+        return try await ytm.stream(videoID: videoID, quality: effectiveQuality, allowOpus: opusReady)
     }
 
     private func makePlayerItem(for stream: ResolvedStream, deck: Int, preferDirectURL: Bool = false) -> AVPlayerItem {
@@ -519,13 +547,15 @@ final class PlayerEngine {
         _ stream: ResolvedStream,
         on deck: Int,
         seekTo: TimeInterval?,
-        preferDirectURL: Bool = false
+        preferDirectURL: Bool = false,
+        autoPlay: Bool = true
     ) async throws {
         let player = decks[deck]
         let item = makePlayerItem(for: stream, deck: deck, preferDirectURL: preferDirectURL)
         deckStreams[deck] = stream
         deckGains[deck] = gain(for: stream.loudnessDb)
         isLive = stream.isLive
+        activeQualityBadge = Self.qualityBadge(for: stream, preferDirectURL: preferDirectURL)
         if let streamDuration = stream.duration, streamDuration > 0 {
             duration = streamDuration
         }
@@ -537,7 +567,33 @@ final class PlayerEngine {
         if let seekTo, seekTo > 0, !stream.isLive {
             await player.seek(to: CMTime(seconds: seekTo, preferredTimescale: 600))
         }
-        player.play()
+        if autoPlay {
+            player.play()
+        } else {
+            player.pause()
+        }
+    }
+
+    private static func qualityBadge(for stream: ResolvedStream, preferDirectURL: Bool) -> String {
+        if stream.isLive { return "LIVE" }
+        if stream.isHLS || (preferDirectURL && stream.hlsURL != nil) { return "HLS" }
+        let isOpus = stream.opusInitSegment != nil
+            || stream.mimeType.localizedCaseInsensitiveContains("opus")
+            || stream.itag == 251 || stream.itag == 250 || stream.itag == 249
+        let codec = isOpus ? "Opus" : "AAC"
+        if let bps = stream.bitrate, bps > 0 {
+            let kbps = Int((Double(bps) / 1000.0).rounded())
+            return "\(codec) \(kbps)k"
+        }
+        switch stream.itag {
+        case 141: return "AAC 256k"
+        case 251: return "Opus 160k"
+        case 140: return "AAC 128k"
+        case 250: return "Opus 70k"
+        case 249: return "Opus 50k"
+        case 139: return "AAC 48k"
+        default: return codec
+        }
     }
 
     private func attachObservers(to deck: Int) {
@@ -677,6 +733,7 @@ final class PlayerEngine {
         position = 0
         duration = nextStream.duration ?? nextSong.duration ?? 0
         isLive = nextStream.isLive
+        activeQualityBadge = Self.qualityBadge(for: nextStream, preferDirectURL: false)
         reportedCurrentTrack = false
         lastPublishedLyric = nil
         attachObservers(to: incomingDeck)
@@ -831,6 +888,35 @@ final class PlayerEngine {
         currentIndex = saved.indices.contains(savedIdx) ? savedIdx : 0
         if let item = current {
             duration = item.duration ?? 0
+        }
+    }
+}
+
+extension AudioQuality {
+    var displayName: String {
+        switch self {
+        case .highest: String(localized: "Highest (256k / Opus)")
+        case .high: String(localized: "High (Opus ~160k)")
+        case .standard: String(localized: "Standard (AAC 128k)")
+        case .low: String(localized: "Data Saver (48–70k)")
+        }
+    }
+
+    var shortBadge: String {
+        switch self {
+        case .highest: "256k+"
+        case .high: "Opus 160k"
+        case .standard: "AAC 128k"
+        case .low: "48k"
+        }
+    }
+
+    var detailDescription: String {
+        switch self {
+        case .highest: String(localized: "AudioQuality.highest.desc")
+        case .high: String(localized: "AudioQuality.high.desc")
+        case .standard: String(localized: "AudioQuality.standard.desc")
+        case .low: String(localized: "AudioQuality.low.desc")
         }
     }
 }

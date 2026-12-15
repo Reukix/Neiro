@@ -19,8 +19,7 @@ struct CollectionDetailView: View {
     @State private var isLoading = true
     @State private var isLoadingMore = false
     @State private var errorMessage: String?
-    @State private var scrollOffset: CGFloat = 0
-    @State private var navTopInset: CGFloat = 56
+    @State private var headerState = ScrollHeaderState()
     @State private var containerSize: CGSize = CGSize(width: 393, height: 844)
 
     private var isWide: Bool {
@@ -32,12 +31,6 @@ struct CollectionDetailView: View {
     }
     private let artworkTopGap: CGFloat = 6
 
-    private var mergeProgress: CGFloat {
-        if isWide { return scrollOffset > 80 ? 1 : 0 }
-        let travel = max(navTopInset + artworkTopGap + artworkSize / 2 - 29.5, 80)
-        return min(max(scrollOffset / travel, 0), 1)
-    }
-
     var body: some View {
         ZStack(alignment: .top) {
             contentView
@@ -48,8 +41,7 @@ struct CollectionDetailView: View {
                     baseSize: artworkSize,
                     baseCornerRadius: 16,
                     isCircular: false,
-                    scrollOffset: scrollOffset,
-                    navTopInset: navTopInset,
+                    state: headerState,
                     topGap: artworkTopGap
                 )
             }
@@ -61,13 +53,16 @@ struct CollectionDetailView: View {
         }
         .navigationBarTitleDisplayMode(.inline)
         .toolbarVisibility(.visible, for: .navigationBar)
-        .toolbarBackground((isWide || mergeProgress > 0.85) ? .automatic : .hidden, for: .navigationBar)
+        .toolbarBackground((isWide || headerState.isNavBarRevealed) ? .automatic : .hidden, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .principal) {
-                Text(page?.title ?? initialTitle ?? "")
-                    .font(.headline)
-                    .lineLimit(1)
-                    .opacity(isWide ? (scrollOffset > 140 ? 1 : 0) : Double(min(max((mergeProgress - 0.78) / 0.22, 0), 1)))
+                ScrollRevealNavTitle(
+                    title: page?.title ?? initialTitle ?? "",
+                    state: headerState,
+                    artworkSize: artworkSize,
+                    topGap: artworkTopGap,
+                    isWide: isWide
+                )
             }
         }
         .task {
@@ -139,10 +134,13 @@ struct CollectionDetailView: View {
                     topInset: geo.contentInsets.top
                 )
             } action: { _, metrics in
-                scrollOffset = metrics.offset
-                if metrics.topInset > 0 {
-                    navTopInset = metrics.topInset
-                }
+                headerState.update(
+                    offset: metrics.offset,
+                    topInset: metrics.topInset,
+                    artworkSize: artworkSize,
+                    topGap: artworkTopGap,
+                    isWide: isWide
+                )
             }
             .refreshable {
                 await load()

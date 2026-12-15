@@ -26,11 +26,6 @@ struct NowPlayingSheet: View {
     private static let swipeUpVelocityThreshold: CGFloat = 130
     private static let collapsePanelThreshold: CGFloat = 48
 
-    private struct SheetGeometryMetrics: Equatable {
-        let size: CGSize
-        let division: DuoHingeDivision?
-    }
-
     private enum RightPaneTab: String, CaseIterable {
         case lyrics
         case queue
@@ -42,15 +37,12 @@ struct NowPlayingSheet: View {
     @Environment(AppCoordinator.self) private var coordinator
     @Environment(ThemeStore.self) private var theme
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     @State private var mode: PanelMode = .artwork
     @State private var rightPaneTab: RightPaneTab = .lyrics
     @State private var isScrubbing = false
-    @State private var scrubValue: TimeInterval = 0
-    @State private var sheetSize: CGSize = CGSize(width: 393, height: 844)
+    @State private var lastViewportHeight: CGFloat = 844
     @State private var hingePosture: DuoHingePosture = .none
-    @State private var hingeDivision: DuoHingeDivision?
     @State private var dragOffset: CGFloat = 0
     @State private var upwardPull: CGFloat = 0
     @State private var panelCollapsePull: CGFloat = 0
@@ -58,85 +50,74 @@ struct NowPlayingSheet: View {
     @State private var hasTriggeredUpHaptic = false
     @State private var isDismissing = false
 
-    private var sheetHeight: CGFloat { sheetSize.height }
-
-    private var isShortHeight: Bool {
-        DuoLayout.isShortHeight(sheetSize.height)
-    }
-
-    /// Tabletop / Flex posture when iPhone Duo is rotated horizontally and bent partially open.
-    private var isTabletopLayout: Bool {
-        hingePosture.isPartiallyOpen && (hingeDivision?.isHorizontal == true)
-    }
-
-    /// Dual-pane side-by-side Now Playing for iPhone Duo unfolded (`951×669` / `669×951`) & iPad.
-    private var isDualPaneLayout: Bool {
-        !isTabletopLayout && DuoLayout.isWide(width: sheetSize.width, horizontalSizeClass: horizontalSizeClass)
-    }
-
     private var sheetCornerRadius: CGFloat {
         guard dragOffset > 0 else { return 0 }
         return min(dragOffset * 0.45, 44)
     }
 
-    private var sheetScale: CGFloat {
+    private func sheetScale(for height: CGFloat) -> CGFloat {
         guard dragOffset > 0 else { return 1 }
-        return max(0.94, 1 - (dragOffset / max(sheetHeight, 600)) * 0.06)
+        return max(0.94, 1 - (dragOffset / max(height, 600)) * 0.06)
     }
 
-    private var dismissScrimOpacity: Double {
+    private func dismissScrimOpacity(for height: CGFloat) -> Double {
         guard dragOffset > 0 else { return 0 }
-        let progress = min(Double(dragOffset / max(sheetHeight * 0.65, 360)), 1)
+        let progress = min(Double(dragOffset / max(height * 0.65, 360)), 1)
         return max(0, 0.42 * (1 - progress))
     }
 
     var body: some View {
-        ZStack {
-            Color.black
-                .opacity(dismissScrimOpacity)
-                .ignoresSafeArea()
-                .allowsHitTesting(false)
+        GeometryReader { viewport in
+            let viewportSize = viewport.size
+            let division = viewport.duoDivision
+            let isShort = DuoLayout.isShortHeight(viewportSize.height)
+            let isTabletop = hingePosture.isPartiallyOpen && (division?.isHorizontal == true)
+            // Compute dual-pane strictly from the outer container's proposed width (never child width)
+            // so rotating back to portrait always restores single-column layout with zero clipping.
+            let isDualPane = !isTabletop && viewportSize.width >= 600
 
-            VStack(spacing: 0) {
-                topBar
+            ZStack {
+                Color.black
+                    .opacity(dismissScrimOpacity(for: viewportSize.height))
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
 
-                if let song = player.current {
-                    if isTabletopLayout {
-                        tabletopLayout(song: song)
-                    } else if isDualPaneLayout {
-                        dualPaneLayout(song: song)
+                VStack(spacing: 0) {
+                    topBar
+
+                    if let song = player.current {
+                        if isTabletop {
+                            tabletopLayout(song: song, size: viewportSize, division: division)
+                        } else if isDualPane {
+                            dualPaneLayout(song: song, size: viewportSize, division: division, isShort: isShort)
+                        } else {
+                            compactLayout(song: song, size: viewportSize, isShort: isShort)
+                        }
                     } else {
-                        compactLayout(song: song)
+                        Spacer()
+                        ContentUnavailableView("Nothing Playing", systemImage: "music.note")
+                        Spacer()
                     }
-                } else {
-                    Spacer()
-                    ContentUnavailableView("Nothing Playing", systemImage: "music.note")
-                    Spacer()
                 }
+                .frame(width: viewportSize.width, height: viewportSize.height)
+                .foregroundStyle(.white)
+                .background {
+                    AmbientArtworkBackdrop(
+                        artworkURL: player.current?.artworkURL,
+                        isPlaying: player.isPlaying && dragOffset == 0 && upwardPull == 0,
+                        topCornerRadius: sheetCornerRadius
+                    )
+                }
+                .shadow(color: .black.opacity(dragOffset > 0 ? 0.45 : 0), radius: 24, y: -6)
+                .scaleEffect(sheetScale(for: viewportSize.height), anchor: .bottom)
+                .offset(y: dragOffset)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .foregroundStyle(.white)
-            .background {
-                AmbientArtworkBackdrop(
-                    artworkURL: player.current?.artworkURL,
-                    isPlaying: player.isPlaying,
-                    topCornerRadius: sheetCornerRadius
-                )
+            .onChange(of: viewportSize.height, initial: true) { _, newHeight in
+                if newHeight > 0 { lastViewportHeight = newHeight }
             }
-            .shadow(color: .black.opacity(dragOffset > 0 ? 0.45 : 0), radius: 24, y: -6)
-            .scaleEffect(sheetScale, anchor: .bottom)
-            .offset(y: dragOffset)
         }
         .preferredColorScheme(.dark)
         .disableVerticalBarIfSupported()
-        .onGeometryChange(for: SheetGeometryMetrics.self) { proxy in
-            SheetGeometryMetrics(size: proxy.size, division: proxy.duoDivision)
-        } action: { metrics in
-            if metrics.size.width > 0 && metrics.size.height > 0 {
-                sheetSize = metrics.size
-            }
-            hingeDivision = metrics.division
-        }
         .observeDuoHinge { posture in
             withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) {
                 hingePosture = posture
@@ -160,11 +141,11 @@ struct NowPlayingSheet: View {
     }
 
     @ViewBuilder
-    private func compactLayout(song: QueueItem) -> some View {
+    private func compactLayout(song: QueueItem, size: CGSize, isShort: Bool) -> some View {
         Group {
             switch mode {
             case .artwork:
-                artworkView(song: song)
+                artworkView(song: song, size: size, isShort: isShort)
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
             case .lyrics:
                 VStack(spacing: 0) {
@@ -184,7 +165,7 @@ struct NowPlayingSheet: View {
         }
 
         if mode == .artwork {
-            controlsBlock(song: song)
+            controlsBlock(song: song, compact: isShort)
         } else {
             compactControlsBlock
         }
@@ -192,34 +173,39 @@ struct NowPlayingSheet: View {
         bottomModeBar
     }
 
-    /// Dual-pane Now Playing for unfolded iPhone Duo (`951×669` / `669×951`) and iPad:
+    /// Dual-pane Now Playing for unfolded iPhone Duo (`951×669` / `669×951`), iPhone landscape, and iPad:
     /// left pane hosts cover artwork + scrubber + transport controls; right pane hosts live synced
     /// bilingual lyrics & Up Next queue side by side, aligned around any vertical hinge division.
-    private func dualPaneLayout(song: QueueItem) -> some View {
-        let verticalDivision = hingeDivision?.isVertical == true ? hingeDivision : nil
+    private func dualPaneLayout(
+        song: QueueItem,
+        size: CGSize,
+        division: DuoHingeDivision?,
+        isShort: Bool
+    ) -> some View {
+        let verticalDivision = division?.isVertical == true ? division : nil
         let horizontalInset: CGFloat = 24
-        let usableWidth = max(sheetSize.width - horizontalInset * 2, 540)
+        let usableWidth = max(size.width - horizontalInset * 2, 480)
         let hingeGap: CGFloat
         let leftPaneWidth: CGFloat
 
         if let div = verticalDivision,
-           div.frame.minX > 260,
-           sheetSize.width - div.frame.maxX > 260 {
+           div.frame.minX > 250,
+           size.width - div.frame.maxX > 250 {
             hingeGap = max(div.frame.width + 16, 24)
-            leftPaneWidth = max(250, div.frame.minX - horizontalInset - 8)
+            leftPaneWidth = max(240, div.frame.minX - horizontalInset - 8)
         } else {
             hingeGap = 24
-            leftPaneWidth = min(max(usableWidth * 0.44, 280), 420)
+            leftPaneWidth = min(max(usableWidth * 0.44, 260), 420)
         }
 
-        let isUltraShort = sheetSize.height < 480
+        let isUltraShort = size.height < 480
         let maxArtwork = isUltraShort
-            ? min(114, max(88, sheetSize.height * 0.28))
-            : min(leftPaneWidth - 40, max(150, sheetSize.height * 0.36))
+            ? min(112, max(86, size.height * 0.28))
+            : min(leftPaneWidth - 40, max(150, size.height * 0.36))
 
         return HStack(alignment: .center, spacing: hingeGap) {
             // Left pane: Artwork + track info + scrubber + transport + AirPlay
-            VStack(spacing: isUltraShort ? 10 : (isShortHeight ? 12 : 18)) {
+            VStack(spacing: isUltraShort ? 8 : (isShort ? 12 : 18)) {
                 Spacer(minLength: 2)
 
                 if isUltraShort {
@@ -306,17 +292,10 @@ struct NowPlayingSheet: View {
 
     /// Tabletop / Flex posture layout for partially open iPhone Duo rotated horizontally:
     /// top screen showcases cover art + live lyric line; bottom screen holds ergonomic playback deck.
-    private func tabletopLayout(song: QueueItem) -> some View {
-        let division = hingeDivision
-        let topAvailable = max(200, (division?.frame.minY ?? sheetSize.height * 0.48) - 56)
+    private func tabletopLayout(song: QueueItem, size: CGSize, division: DuoHingeDivision?) -> some View {
+        let topAvailable = max(200, (division?.frame.minY ?? size.height * 0.48) - 56)
         let creaseGap = max(division?.frame.height ?? 16, 16)
         let coverSize = min(topAvailable - 48, 220)
-        let activeLine: Lyrics.Line? = {
-            guard let loaded = lyrics.lyrics, loaded.isSynced,
-                  let idx = loaded.line(at: player.position + lyrics.offset),
-                  loaded.lines.indices.contains(idx) else { return nil }
-            return loaded.lines[idx]
-        }()
 
         return VStack(spacing: 0) {
             // Top half (angled display): Showcase artwork + title + active live lyric
@@ -334,22 +313,7 @@ struct NowPlayingSheet: View {
                         .foregroundStyle(.white.opacity(0.74))
                         .lineLimit(1)
 
-                    if let activeLine, !activeLine.text.isEmpty {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(activeLine.text)
-                                .font(.title3.weight(.semibold))
-                                .foregroundStyle(.white)
-                                .lineLimit(2)
-                            if lyrics.showTranslation, let trans = activeLine.translation, !trans.isEmpty {
-                                Text(trans)
-                                    .font(.subheadline)
-                                    .foregroundStyle(.white.opacity(0.75))
-                                    .lineLimit(1)
-                            }
-                        }
-                        .padding(.top, 8)
-                        .animation(.easeOut(duration: 0.2), value: activeLine.text)
-                    }
+                    TabletopActiveLyricView()
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -435,12 +399,12 @@ struct NowPlayingSheet: View {
         .simultaneousGesture(dismissOnlyVerticalGesture)
     }
 
-    private func artworkView(song: QueueItem) -> some View {
-        let maxArtworkWidth: CGFloat = isShortHeight
-            ? min(236, max(160, sheetSize.height * 0.34))
-            : 340
+    private func artworkView(song: QueueItem, size: CGSize, isShort: Bool) -> some View {
+        let maxArtworkWidth: CGFloat = isShort
+            ? min(236, max(160, size.height * 0.34))
+            : min(340, max(200, size.width - 56))
 
-        return VStack(spacing: isShortHeight ? 14 : 24) {
+        return VStack(spacing: isShort ? 14 : 24) {
             Spacer(minLength: 4)
             ArtworkView(url: song.artworkURL, cornerRadius: 18, pixelSize: 1080)
                 .aspectRatio(1, contentMode: .fit)
@@ -586,7 +550,7 @@ struct NowPlayingSheet: View {
         compact: Bool = false,
         horizontalPadding: CGFloat = 24
     ) -> some View {
-        let tight = compact || isShortHeight
+        let tight = compact
         let playSize: CGFloat = tight ? 58 : 68
 
         return VStack(spacing: tight ? 12 : 18) {
@@ -598,44 +562,10 @@ struct NowPlayingSheet: View {
                     .padding(.horizontal, horizontalPadding)
             }
 
-            // Scrubber
-            VStack(spacing: 6) {
-                let maxDur = max(player.duration, 1)
-                Slider(
-                    value: Binding(
-                        get: { isScrubbing ? scrubValue : min(player.position, maxDur) },
-                        set: { scrubValue = $0 }
-                    ),
-                    in: 0...maxDur,
-                    onEditingChanged: { editing in
-                        isScrubbing = editing
-                        if !editing {
-                            player.seek(to: scrubValue)
-                        }
-                    }
-                )
-                .tint(theme.accent)
-                .disabled(player.isLive || player.duration <= 0)
-
-                HStack {
-                    if player.isLive {
-                        Label("LIVE", systemImage: "dot.radiowaves.left.and.right")
-                            .font(.caption2.bold())
-                            .foregroundStyle(.red)
-                        Spacer()
-                    } else {
-                        Text(NeiroTheme.formatTime(isScrubbing ? scrubValue : player.position))
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.white.opacity(0.68))
-                        Spacer()
-                        let remaining = max(0, player.duration - (isScrubbing ? scrubValue : player.position))
-                        Text("-\(NeiroTheme.formatTime(remaining))")
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.white.opacity(0.68))
-                    }
-                }
-            }
-            .padding(.horizontal, horizontalPadding)
+            // Isolated leaf scrubber + interactive Audio Quality pill so 5 Hz position updates
+            // never re-evaluate NowPlayingSheet.body, MeshGradient, or ArtworkView.
+            PlaybackScrubberRow(isScrubbing: $isScrubbing)
+                .padding(.horizontal, horizontalPadding)
 
             // Main transport row
             HStack(spacing: tight ? 22 : 28) {
@@ -944,7 +874,7 @@ struct NowPlayingSheet: View {
     private func finishInteractiveDismiss() {
         guard !isDismissing else { return }
         isDismissing = true
-        let targetOffset = max(sheetHeight, 800) + 60
+        let targetOffset = max(lastViewportHeight, 800) + 60
         withAnimation(.easeOut(duration: 0.2)) {
             dragOffset = targetOffset
             upwardPull = 0
@@ -987,5 +917,120 @@ private struct AirPlayRoutePicker: UIViewRepresentable {
 
     func updateUIView(_ uiView: AVRoutePickerView, context: Context) {
         uiView.activeTintColor = activeTint
+    }
+}
+
+/// Isolated playback scrubber + Audio Quality switcher pill so `player.position` ticks never
+/// invalidate the surrounding Now Playing artwork, lyrics, or MeshGradient backdrop.
+private struct PlaybackScrubberRow: View {
+    @Binding var isScrubbing: Bool
+
+    @Environment(PlayerEngine.self) private var player
+    @Environment(ThemeStore.self) private var theme
+    @State private var scrubValue: TimeInterval = 0
+
+    var body: some View {
+        VStack(spacing: 6) {
+            let maxDur = max(player.duration, 1)
+            Slider(
+                value: Binding(
+                    get: { isScrubbing ? scrubValue : min(player.position, maxDur) },
+                    set: { scrubValue = $0 }
+                ),
+                in: 0...maxDur,
+                onEditingChanged: { editing in
+                    isScrubbing = editing
+                    if !editing {
+                        player.seek(to: scrubValue)
+                    }
+                }
+            )
+            .tint(theme.accent)
+            .disabled(player.isLive || player.duration <= 0)
+
+            HStack(alignment: .center) {
+                if player.isLive {
+                    Label("LIVE", systemImage: "dot.radiowaves.left.and.right")
+                        .font(.caption2.bold())
+                        .foregroundStyle(.red)
+                    Spacer()
+                } else {
+                    Text(NeiroTheme.formatTime(isScrubbing ? scrubValue : player.position))
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.white.opacity(0.68))
+
+                    Spacer(minLength: 8)
+
+                    audioQualityPill
+
+                    Spacer(minLength: 8)
+
+                    let remaining = max(0, player.duration - (isScrubbing ? scrubValue : player.position))
+                    Text("-\(NeiroTheme.formatTime(remaining))")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.white.opacity(0.68))
+                }
+            }
+        }
+    }
+
+    private var audioQualityPill: some View {
+        Menu {
+            ForEach(AudioQuality.allCases, id: \.self) { tier in
+                Button {
+                    player.audioQuality = tier
+                } label: {
+                    if player.audioQuality == tier {
+                        Label(tier.displayName, systemImage: "checkmark")
+                    } else {
+                        Text(tier.displayName)
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "waveform")
+                    .font(.system(size: 9, weight: .bold))
+                Text(player.activeQualityBadge ?? player.audioQuality.shortBadge)
+                    .font(.caption2.weight(.semibold).monospacedDigit())
+            }
+            .foregroundStyle(.white.opacity(0.86))
+            .padding(.horizontal, 9)
+            .padding(.vertical, 3.5)
+            .background(.white.opacity(0.14), in: Capsule())
+        }
+        .accessibilityLabel("Audio Quality")
+    }
+}
+
+/// Isolated active lyric line view for iPhone Duo tabletop mode so `player.position` updates
+/// only re-render the 2-line lyric text rather than the full tabletop layout.
+private struct TabletopActiveLyricView: View {
+    @Environment(PlayerEngine.self) private var player
+    @Environment(LyricsStore.self) private var lyrics
+
+    var body: some View {
+        if let loaded = lyrics.lyrics,
+           loaded.isSynced,
+           let idx = loaded.line(at: player.position + lyrics.offset),
+           loaded.lines.indices.contains(idx) {
+            let activeLine = loaded.lines[idx]
+            if !activeLine.text.isEmpty {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(activeLine.text)
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .lineLimit(2)
+                    if lyrics.showTranslation, let trans = activeLine.translation, !trans.isEmpty {
+                        Text(trans)
+                            .font(.subheadline)
+                            .foregroundStyle(.white.opacity(0.75))
+                            .lineLimit(1)
+                    }
+                }
+                .padding(.top, 8)
+                .animation(.easeOut(duration: 0.2), value: activeLine.text)
+            }
+        }
     }
 }

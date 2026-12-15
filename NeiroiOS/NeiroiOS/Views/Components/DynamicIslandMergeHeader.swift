@@ -1,5 +1,57 @@
+import Observation
 import SwiftUI
 import UIKit
+
+/// Isolated scroll-tracking state observed ONLY by `DynamicIslandMergeOverlay` and
+/// `ScrollRevealNavTitle`, preventing 120 Hz scroll updates from re-evaluating detail list bodies.
+@MainActor @Observable
+final class ScrollHeaderState {
+    var scrollOffset: CGFloat = 0
+    var navTopInset: CGFloat = 56
+    var isNavBarRevealed = false
+
+    func update(offset: CGFloat, topInset: CGFloat, artworkSize: CGFloat, topGap: CGFloat, isWide: Bool) {
+        scrollOffset = offset
+        if topInset > 0 {
+            navTopInset = topInset
+        }
+        let revealed: Bool
+        if isWide {
+            revealed = offset > 80
+        } else {
+            let travel = max(max(navTopInset, 44) + topGap + artworkSize / 2 - 29.5, 80)
+            revealed = (offset / travel) > 0.85
+        }
+        if revealed != isNavBarRevealed {
+            isNavBarRevealed = revealed
+        }
+    }
+}
+
+/// Isolated navigation bar title that fades in smoothly as the sticky artwork merges into the header.
+struct ScrollRevealNavTitle: View {
+    let title: String
+    let state: ScrollHeaderState
+    let artworkSize: CGFloat
+    let topGap: CGFloat
+    let isWide: Bool
+
+    var body: some View {
+        let opacity: Double = {
+            if isWide {
+                return state.scrollOffset > 130 ? 1 : 0
+            }
+            let travel = max(max(state.navTopInset, 44) + topGap + artworkSize / 2 - 29.5, 80)
+            let progress = min(max(state.scrollOffset / travel, 0), 1)
+            return Double(min(max((progress - 0.78) / 0.22, 0), 1))
+        }()
+
+        Text(title)
+            .font(.headline)
+            .lineLimit(1)
+            .opacity(opacity)
+    }
+}
 
 /// Telegram-inspired sticky artwork overlay that tracks scroll position at 120 Hz and organically
 /// stretches and merges the album cover or artist portrait into the iPhone's Dynamic Island via a
@@ -9,9 +61,11 @@ struct DynamicIslandMergeOverlay: View {
     let baseSize: CGFloat
     let baseCornerRadius: CGFloat
     let isCircular: Bool
-    let scrollOffset: CGFloat
-    let navTopInset: CGFloat
+    let state: ScrollHeaderState
     var topGap: CGFloat = 6
+
+    private var scrollOffset: CGFloat { state.scrollOffset }
+    private var navTopInset: CGFloat { state.navTopInset }
 
     /// Physical Dynamic Island center Y (11pt top + 37pt / 2) in global screen coordinates.
     private let islandTopY: CGFloat = 11
