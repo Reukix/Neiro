@@ -1,0 +1,129 @@
+import SwiftUI
+import YTMKit
+
+struct SettingsSheet: View {
+    @Environment(AccountStore.self) private var account
+    @Environment(PlayerEngine.self) private var player
+    @Environment(LyricsStore.self) private var lyrics
+    @Environment(AppCoordinator.self) private var coordinator
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var clearedNotice = false
+
+    var body: some View {
+        @Bindable var player = player
+        @Bindable var lyrics = lyrics
+
+        NavigationStack {
+            Form {
+                Section("Account") {
+                    if account.isSignedIn {
+                        HStack(spacing: 12) {
+                            ArtworkView(url: account.info?.photo, isCircular: true)
+                                .frame(width: 46, height: 46)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(account.info?.name ?? "YouTube Music")
+                                    .font(.headline)
+                                if let handle = account.info?.handle {
+                                    Text(handle)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                            Spacer()
+                            if account.info?.isPremium == true {
+                                Text("Premium")
+                                    .font(.caption2.bold())
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .background(NeiroTheme.moonGold.opacity(0.2), in: Capsule())
+                                    .foregroundStyle(NeiroTheme.moonGold)
+                            }
+                        }
+
+                        if !account.channels.isEmpty {
+                            Picker("Channel", selection: Binding(
+                                get: { account.activePageID ?? "" },
+                                set: { newVal in
+                                    Task { await account.switchChannel(pageID: newVal.isEmpty ? nil : newVal) }
+                                }
+                            )) {
+                                Text("Personal Account").tag("")
+                                ForEach(account.channels, id: \.pageID) { channel in
+                                    Text(channel.name).tag(channel.pageID)
+                                }
+                            }
+                        }
+
+                        Button("Sign Out", role: .destructive) {
+                            Task { await account.signOut() }
+                        }
+                    } else {
+                        Button {
+                            dismiss()
+                            coordinator.showSignIn = true
+                        } label: {
+                            Label("Sign in to YouTube Music", systemImage: "person.crop.circle.badge.plus")
+                        }
+                    }
+                }
+
+                Section("Lyrics") {
+                    Picker("Lyrics Source", selection: $lyrics.preference) {
+                        ForEach(LyricsPreference.allCases, id: \.self) { pref in
+                            Text(pref.displayName).tag(pref)
+                        }
+                    }
+
+                    Toggle("Show Chinese Translations", isOn: $lyrics.showTranslation)
+
+                    Button {
+                        Task {
+                            await lyrics.clearCache(reloading: player.current, liveDuration: player.duration)
+                            clearedNotice = true
+                        }
+                    } label: {
+                        HStack {
+                            Text("Clear Lyrics Cache")
+                            Spacer()
+                            if clearedNotice {
+                                Text("Cleared")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+
+                Section("Playback") {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("Crossfade")
+                            Spacer()
+                            Text(player.crossfadeSeconds < 0.5 ? "Off" : String(format: "%.0f s", player.crossfadeSeconds))
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
+                        }
+                        Slider(value: $player.crossfadeSeconds, in: 0...12, step: 1)
+                    }
+
+                    Toggle("Prefer Opus Audio (itag 251)", isOn: $player.preferOpus)
+                    Toggle("Loudness Normalization", isOn: $player.normalizeLoudness)
+                    Toggle("Autoplay Similar Songs", isOn: $player.autoplayEnabled)
+                }
+
+                Section("About") {
+                    LabeledContent("App", value: "Neiro for iOS")
+                    LabeledContent("Engine", value: "YTMKit (Swift 6)")
+                }
+            }
+            .navigationTitle("Settings")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,717 @@
+import AVFoundation
+import Foundation
+import Observation
+import YTMKit
+
+/// Dual-deck `AVPlayer` audio engine for iOS with smooth crossfade, Opus/AAC streaming, loudness
+/// normalization, radio autoplay continuation, sleep timer, playback reporting, and queue persistence.
+@MainActor @Observable
+final class PlayerEngine {
+    enum SleepTimerOption: Hashable, Identifiable {
+        case off
+        case minutes(Int)
+        case endOfTrack
+
+        var id: String {
+            switch self {
+            case .off: "off"
+            case .minutes(let m): "min_\(m)"
+            case .endOfTrack: "end"
+            }
+        }
+    }
+
+    private static let queueStorageKey = "neiro.ios.savedQueue"
+    private static let indexStorageKey = "neiro.ios.savedIndex"
+    private static let crossfadeStorageKey = "neiro.ios.crossfadeSeconds"
+    private static let opusStorageKey = "neiro.ios.preferOpus"
+    private static let loudnessStorageKey = "neiro.ios.normalizeLoudness"
+    private static let autoplayStorageKey = "neiro.ios.autoplay"
+
+    let ytm: YTMClient
+
+    private(set) var queue: [QueueItem] = []
+    private(set) var currentIndex: Int?
+    private(set) var isPlaying = false
+    private(set) var isLoading = false
+    private(set) var isLive = false
+    private(set) var position: TimeInterval = 0
+    private(set) var duration: TimeInterval = 0
+    private(set) var errorMessage: String?
+
+    var shuffleEnabled = false
+    var repeatMode: RepeatMode = .off
+    var autoplayEnabled: Bool {
+        didSet { UserDefaults.standard.set(autoplayEnabled, forKey: Self.autoplayStorageKey) }
+    }
+    var crossfadeSeconds: Double {
+        didSet {
+            let clamped = min(max(crossfadeSeconds, 0), 12)
+            if clamped != crossfadeSeconds { crossfadeSeconds = clamped }
+            UserDefaults.standard.set(clamped, forKey: Self.crossfadeStorageKey)
+        }
+    }
+    var preferOpus: Bool {
+        didSet { UserDefaults.standard.set(preferOpus, forKey: Self.opusStorageKey) }
+    }
+    var normalizeLoudness: Bool {
+        didSet {
+            UserDefaults.standard.set(normalizeLoudness, forKey: Self.loudnessStorageKey)
+            applyVolumeToActiveDeck()
+        }
+    }
+
+    private(set) var sleepTimerOption: SleepTimerOption = .off
+    private(set) var sleepTimerRemaining: TimeInterval?
+
+    var current: QueueItem? {
+        guard let currentIndex, queue.indices.contains(currentIndex) else { return nil }
+        return queue[currentIndex]
+    }
+
+    var upNext: QueueItem? {
+        guard let next = nextIndex(automatic: true), queue.indices.contains(next) else { return nil }
+        return queue[next]
+    }
+
+    var upcomingItems: [QueueItem] {
+        guard let currentIndex, currentIndex + 1 < queue.count else { return [] }
+        return Array(queue[(currentIndex + 1)...])
+    }
+
+    // MARK: - Internal playback state
+
+    @ObservationIgnored private let audioSession = AudioSessionManager()
+    @ObservationIgnored private let nowPlaying = NowPlayingBridge()
+    @ObservationIgnored private let opusServer: OpusServer
+    @ObservationIgnored private var decks: [AVPlayer] = [AVPlayer(), AVPlayer()]
+    @ObservationIgnored private var activeDeck = 0
+    @ObservationIgnored private var deckLoaders: [PlaylistLoader?] = [nil, nil]
+    @ObservationIgnored private var deckStreams: [ResolvedStream?] = [nil, nil]
+    @ObservationIgnored private var deckGains: [Float] = [1, 1]
+    @ObservationIgnored private var timeObserver: Any?
+    @ObservationIgnored private var observedDeck: Int?
+    @ObservationIgnored private var endObserver: NSObjectProtocol?
+    @ObservationIgnored private var playTask: Task<Void, Never>?
+    @ObservationIgnored private var preloadTask: Task<Void, Never>?
+    @ObservationIgnored private var preloadedNext: (videoID: String, stream: ResolvedStream)?
+    @ObservationIgnored private var crossfadeTask: Task<Void, Never>?
+    @ObservationIgnored private var isCrossfading = false
+    @ObservationIgnored private var radioContinuation: String?
+    @ObservationIgnored private var radioSeedVideoID: String?
+    @ObservationIgnored private var radioTask: Task<Void, Never>?
+    @ObservationIgnored private var reportedCurrentTrack = false
+    @ObservationIgnored private var sleepTask: Task<Void, Never>?
+    @ObservationIgnored private var isLikedProvider: () -> Bool = { false }
+    @ObservationIgnored private var onToggleLike: () -> Void = {}
+
+    init(ytm: YTMClient) {
+        self.ytm = ytm
+        self.opusServer = OpusServer(ytm: ytm)
+
+        let defaults = UserDefaults.standard
+        self.crossfadeSeconds = defaults.object(forKey: Self.crossfadeStorageKey) as? Double ?? 4.0
+        self.preferOpus = defaults.object(forKey: Self.opusStorageKey) as? Bool ?? true
+        self.normalizeLoudness = defaults.object(forKey: Self.loudnessStorageKey) as? Bool ?? true
+        self.autoplayEnabled = defaults.object(forKey: Self.autoplayStorageKey) as? Bool ?? true
+
+        for deck in decks {
+            deck.automaticallyWaitsToMinimizeStalling = true
+        }
+
+        opusServer.onDeckRefused = { [weak self] deckIndex in
+            guard let self, deckIndex == self.activeDeck, let song = self.current else { return }
+            let resumeAt = self.position
+            Task { await self.reloadCurrentAt(resumeAt, song: song, forceAAC: true) }
+        }
+
+        audioSession.configure(
+            isPlaying: { [weak self] in self?.isPlaying ?? false },
+            pause: { [weak self] in self?.pause() },
+            resume: { [weak self] in self?.resume() }
+        )
+
+        nowPlaying.installCommands(.init(
+            play: { [weak self] in self?.resume() },
+            pause: { [weak self] in self?.pause() },
+            toggle: { [weak self] in self?.togglePlayPause() },
+            next: { [weak self] in self?.next() },
+            previous: { [weak self] in self?.previous() },
+            seek: { [weak self] time in self?.seek(to: time) },
+            toggleLike: { [weak self] in self?.onToggleLike() }
+        ))
+
+        restoreQueue()
+    }
+
+    func bindLikeActions(isLiked: @escaping () -> Bool, toggle: @escaping () -> Void) {
+        isLikedProvider = isLiked
+        onToggleLike = toggle
+        syncNowPlaying()
+    }
+
+    // MARK: - Queue Commands
+
+    func play(_ items: [QueueItem], startingAt index: Int = 0) {
+        guard !items.isEmpty else { return }
+        let safeIndex = min(max(0, index), items.count - 1)
+        cancelCrossfade()
+        queue = items
+        currentIndex = safeIndex
+        radioContinuation = nil
+        radioSeedVideoID = nil
+        preloadedNext = nil
+        persistQueue()
+        loadAndPlayCurrent()
+        topUpRadioIfNeeded()
+    }
+
+    func play(_ track: Track) {
+        play([QueueItem(track)], startingAt: 0)
+    }
+
+    func play(_ tracks: [Track], startingAt index: Int = 0) {
+        play(tracks.map(QueueItem.init), startingAt: index)
+    }
+
+    func playShuffled(_ tracks: [Track]) {
+        guard !tracks.isEmpty else { return }
+        shuffleEnabled = true
+        play(tracks.shuffled().map(QueueItem.init), startingAt: 0)
+    }
+
+    func startRadio(from track: Track) {
+        let seed = QueueItem(track)
+        cancelCrossfade()
+        queue = [seed]
+        currentIndex = 0
+        radioContinuation = nil
+        radioSeedVideoID = track.videoID
+        preloadedNext = nil
+        persistQueue()
+        loadAndPlayCurrent()
+
+        radioTask?.cancel()
+        radioTask = Task { [weak self] in
+            guard let self else { return }
+            guard let page = try? await ytm.radio(videoID: track.videoID), !Task.isCancelled else { return }
+            let additions = page.tracks.filter { $0.videoID != track.videoID }.map(QueueItem.init)
+            if !additions.isEmpty {
+                queue.append(contentsOf: additions)
+                radioContinuation = page.continuation
+                persistQueue()
+                schedulePreloadNext()
+            }
+        }
+    }
+
+    func playNext(_ track: Track) {
+        let item = QueueItem(track)
+        guard let currentIndex else {
+            play([item])
+            return
+        }
+        queue.insert(item, at: currentIndex + 1)
+        preloadedNext = nil
+        persistQueue()
+        schedulePreloadNext()
+    }
+
+    func addToQueue(_ track: Track) {
+        let item = QueueItem(track)
+        if queue.isEmpty {
+            play([item])
+            return
+        }
+        queue.append(item)
+        persistQueue()
+        schedulePreloadNext()
+    }
+
+    func jump(to index: Int) {
+        guard queue.indices.contains(index) else { return }
+        cancelCrossfade()
+        currentIndex = index
+        persistQueue()
+        loadAndPlayCurrent()
+        topUpRadioIfNeeded()
+    }
+
+    func moveUpcoming(from offsets: IndexSet, to destination: Int) {
+        guard let currentIndex else { return }
+        let base = currentIndex + 1
+        var upcoming = Array(queue[base...])
+        upcoming.move(fromOffsets: offsets, toOffset: destination)
+        queue.replaceSubrange(base..., with: upcoming)
+        preloadedNext = nil
+        persistQueue()
+        schedulePreloadNext()
+    }
+
+    func removeUpcoming(at offsets: IndexSet) {
+        guard let currentIndex else { return }
+        let base = currentIndex + 1
+        var upcoming = Array(queue[base...])
+        upcoming.remove(atOffsets: offsets)
+        queue.replaceSubrange(base..., with: upcoming)
+        preloadedNext = nil
+        persistQueue()
+        schedulePreloadNext()
+    }
+
+    func clearUpcoming() {
+        guard let currentIndex, currentIndex + 1 < queue.count else { return }
+        queue.removeSubrange((currentIndex + 1)...)
+        preloadedNext = nil
+        persistQueue()
+    }
+
+    // MARK: - Transport Controls
+
+    func togglePlayPause() {
+        if isPlaying {
+            pause()
+        } else {
+            resume()
+        }
+    }
+
+    func pause() {
+        cancelCrossfade()
+        decks[activeDeck].pause()
+        isPlaying = false
+        syncNowPlaying()
+    }
+
+    func resume() {
+        guard current != nil else { return }
+        audioSession.activate()
+        if decks[activeDeck].currentItem == nil {
+            loadAndPlayCurrent()
+            return
+        }
+        decks[activeDeck].play()
+        isPlaying = true
+        syncNowPlaying()
+    }
+
+    func seek(to seconds: TimeInterval) {
+        guard !isLive else { return }
+        let clamped = max(0, min(seconds, duration > 0 ? duration : seconds))
+        position = clamped
+        let cmTime = CMTime(seconds: clamped, preferredTimescale: 600)
+        decks[activeDeck].seek(to: cmTime, toleranceBefore: .zero, toleranceAfter: .zero)
+        syncNowPlaying()
+    }
+
+    func next(automatic: Bool = false) {
+        cancelCrossfade()
+        if automatic && sleepTimerOption == .endOfTrack {
+            setSleepTimer(.off)
+            pause()
+            return
+        }
+        guard let nextIdx = nextIndex(automatic: automatic) else {
+            pause()
+            return
+        }
+        currentIndex = nextIdx
+        persistQueue()
+        loadAndPlayCurrent()
+        topUpRadioIfNeeded()
+    }
+
+    func previous() {
+        cancelCrossfade()
+        if position > 3 && !isLive {
+            seek(to: 0)
+            return
+        }
+        guard let currentIndex else { return }
+        if currentIndex > 0 {
+            self.currentIndex = currentIndex - 1
+            persistQueue()
+            loadAndPlayCurrent()
+        } else if repeatMode == .all, !queue.isEmpty {
+            self.currentIndex = queue.count - 1
+            persistQueue()
+            loadAndPlayCurrent()
+        } else {
+            seek(to: 0)
+        }
+    }
+
+    func setSleepTimer(_ option: SleepTimerOption) {
+        sleepTask?.cancel()
+        sleepTask = nil
+        sleepTimerOption = option
+
+        switch option {
+        case .off:
+            sleepTimerRemaining = nil
+        case .endOfTrack:
+            sleepTimerRemaining = nil
+        case .minutes(let mins):
+            let end = Date().addingTimeInterval(TimeInterval(mins * 60))
+            sleepTimerRemaining = TimeInterval(mins * 60)
+            sleepTask = Task { [weak self] in
+                while !Task.isCancelled {
+                    let left = end.timeIntervalSinceNow
+                    guard let self else { return }
+                    if left <= 0 {
+                        self.sleepTimerOption = .off
+                        self.sleepTimerRemaining = nil
+                        self.pause()
+                        return
+                    }
+                    self.sleepTimerRemaining = left
+                    try? await Task.sleep(for: .seconds(1))
+                }
+            }
+        }
+    }
+
+    // MARK: - Stream Loading & Dual-Deck Crossfade
+
+    private func loadAndPlayCurrent() {
+        playTask?.cancel()
+        preloadTask?.cancel()
+        guard let song = current else { return }
+
+        errorMessage = nil
+        isLoading = true
+        position = 0
+        duration = song.duration ?? 0
+        isLive = false
+        reportedCurrentTrack = false
+        audioSession.activate()
+
+        let deckIndex = activeDeck
+        let cached = preloadedNext?.videoID == song.videoID ? preloadedNext?.stream : nil
+        preloadedNext = nil
+
+        playTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                let stream: ResolvedStream
+                if let cached, cached.expiresAt.map({ $0 > Date().addingTimeInterval(60) }) ?? true {
+                    stream = cached
+                } else {
+                    stream = try await resolveStream(for: song.videoID, forceAAC: false)
+                }
+                guard !Task.isCancelled, self.current?.id == song.id else { return }
+                try await startStream(stream, on: deckIndex, seekTo: nil)
+                isLoading = false
+                isPlaying = true
+                syncNowPlaying()
+                schedulePreloadNext()
+            } catch {
+                guard !Task.isCancelled else { return }
+                isLoading = false
+                isPlaying = false
+                errorMessage = error.localizedDescription
+                syncNowPlaying()
+            }
+        }
+    }
+
+    private func reloadCurrentAt(_ time: TimeInterval, song: QueueItem, forceAAC: Bool) async {
+        do {
+            let stream = try await resolveStream(for: song.videoID, forceAAC: forceAAC)
+            guard current?.id == song.id else { return }
+            try await startStream(stream, on: activeDeck, seekTo: time)
+            isPlaying = true
+            syncNowPlaying()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func resolveStream(for videoID: String, forceAAC: Bool) async throws -> ResolvedStream {
+        let wantOpus = preferOpus && !forceAAC
+        let opusReady = wantOpus ? await opusServer.start() : false
+        return try await ytm.stream(videoID: videoID, opus: opusReady)
+    }
+
+    private func makePlayerItem(for stream: ResolvedStream, deck: Int) -> AVPlayerItem {
+        deckLoaders[deck] = nil
+        if stream.opusInitSegment != nil, let opusURL = opusServer.url(for: stream, deck: deck) {
+            return AVPlayerItem(url: opusURL)
+        }
+        if let playlist = stream.playlist, !stream.isHLS {
+            let (asset, loader) = PlaylistLoader.asset(playing: playlist)
+            deckLoaders[deck] = loader
+            return AVPlayerItem(asset: asset)
+        }
+        return AVPlayerItem(url: stream.url)
+    }
+
+    private func startStream(_ stream: ResolvedStream, on deck: Int, seekTo: TimeInterval?) async throws {
+        let player = decks[deck]
+        let item = makePlayerItem(for: stream, deck: deck)
+        deckStreams[deck] = stream
+        deckGains[deck] = gain(for: stream.loudnessDb)
+        isLive = stream.isLive
+        if let streamDuration = stream.duration, streamDuration > 0 {
+            duration = streamDuration
+        }
+
+        player.replaceCurrentItem(with: item)
+        player.volume = deckGains[deck]
+        attachObservers(to: deck)
+
+        if let seekTo, seekTo > 0, !stream.isLive {
+            await player.seek(to: CMTime(seconds: seekTo, preferredTimescale: 600))
+        }
+        player.play()
+    }
+
+    private func attachObservers(to deck: Int) {
+        if let timeObserver, let observedDeck {
+            decks[observedDeck].removeTimeObserver(timeObserver)
+            self.timeObserver = nil
+        }
+        if let endObserver {
+            NotificationCenter.default.removeObserver(endObserver)
+            self.endObserver = nil
+        }
+
+        observedDeck = deck
+        let player = decks[deck]
+        let interval = CMTime(seconds: 0.2, preferredTimescale: 600)
+        timeObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] cmTime in
+            let secs = cmTime.seconds
+            MainActor.assumeIsolated {
+                guard let self, self.activeDeck == deck, secs.isFinite else { return }
+                self.position = max(0, secs)
+                if let itemDur = player.currentItem?.duration.seconds, itemDur.isFinite, itemDur > 0 {
+                    self.duration = itemDur
+                }
+                self.reportHistoryIfReady()
+                self.checkCrossfadeTrigger()
+            }
+        }
+
+        if let currentItem = player.currentItem {
+            endObserver = NotificationCenter.default.addObserver(
+                forName: .AVPlayerItemDidPlayToEndTime,
+                object: currentItem,
+                queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, self.activeDeck == deck, !self.isCrossfading else { return }
+                    self.next(automatic: true)
+                }
+            }
+        }
+    }
+
+    private func schedulePreloadNext() {
+        preloadTask?.cancel()
+        guard let upcoming = upNext else { return }
+        if preloadedNext?.videoID == upcoming.videoID { return }
+        preloadTask = Task(priority: .utility) { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            guard let self, !Task.isCancelled else { return }
+            if let stream = try? await resolveStream(for: upcoming.videoID, forceAAC: false) {
+                preloadedNext = (upcoming.videoID, stream)
+            }
+        }
+    }
+
+    private func checkCrossfadeTrigger() {
+        guard crossfadeSeconds >= 0.5,
+              !isCrossfading,
+              !isLive,
+              isPlaying,
+              repeatMode != .one,
+              sleepTimerOption != .endOfTrack,
+              duration > crossfadeSeconds + 4,
+              let nextIdx = nextIndex(automatic: true),
+              queue.indices.contains(nextIdx) else { return }
+
+        let remaining = duration - position
+        guard remaining > 0.25 && remaining <= crossfadeSeconds else { return }
+        beginCrossfade(to: nextIdx, duration: min(crossfadeSeconds, remaining))
+    }
+
+    private func beginCrossfade(to nextIdx: Int, duration fadeDuration: TimeInterval) {
+        let nextSong = queue[nextIdx]
+        guard let nextStream = preloadedNext?.videoID == nextSong.videoID ? preloadedNext?.stream : nil else {
+            return
+        }
+        preloadedNext = nil
+        isCrossfading = true
+
+        let outgoingDeck = activeDeck
+        let incomingDeck = 1 - activeDeck
+        let incomingPlayer = decks[incomingDeck]
+        let outgoingPlayer = decks[outgoingDeck]
+
+        let item = makePlayerItem(for: nextStream, deck: incomingDeck)
+        deckStreams[incomingDeck] = nextStream
+        let incomingGain = gain(for: nextStream.loudnessDb)
+        let outgoingGain = deckGains[outgoingDeck]
+        deckGains[incomingDeck] = incomingGain
+
+        incomingPlayer.replaceCurrentItem(with: item)
+        incomingPlayer.volume = 0
+        incomingPlayer.play()
+
+        activeDeck = incomingDeck
+        currentIndex = nextIdx
+        position = 0
+        duration = nextStream.duration ?? nextSong.duration ?? 0
+        isLive = nextStream.isLive
+        reportedCurrentTrack = false
+        attachObservers(to: incomingDeck)
+        persistQueue()
+        syncNowPlaying()
+        schedulePreloadNext()
+        topUpRadioIfNeeded()
+
+        crossfadeTask?.cancel()
+        crossfadeTask = Task { [weak self] in
+            let steps = max(12, Int(fadeDuration * 20))
+            let stepNs = UInt64((fadeDuration / Double(steps)) * 1_000_000_000)
+            for step in 1...steps {
+                try? await Task.sleep(nanoseconds: stepNs)
+                guard self != nil, !Task.isCancelled else { return }
+                let progress = Float(step) / Float(steps)
+                // Equal-power crossfade curve for perceptually constant loudness.
+                let outFactor = cos(progress * .pi * 0.5)
+                let inFactor = sin(progress * .pi * 0.5)
+                outgoingPlayer.volume = outgoingGain * outFactor
+                incomingPlayer.volume = incomingGain * inFactor
+            }
+            guard let self, !Task.isCancelled else { return }
+            outgoingPlayer.pause()
+            outgoingPlayer.replaceCurrentItem(with: nil)
+            deckLoaders[outgoingDeck] = nil
+            incomingPlayer.volume = incomingGain
+            isCrossfading = false
+        }
+    }
+
+    private func cancelCrossfade() {
+        crossfadeTask?.cancel()
+        crossfadeTask = nil
+        if isCrossfading {
+            let otherDeck = 1 - activeDeck
+            decks[otherDeck].pause()
+            decks[otherDeck].replaceCurrentItem(with: nil)
+            deckLoaders[otherDeck] = nil
+            decks[activeDeck].volume = deckGains[activeDeck]
+            isCrossfading = false
+        }
+    }
+
+    private func applyVolumeToActiveDeck() {
+        let gainValue = gain(for: deckStreams[activeDeck]?.loudnessDb)
+        deckGains[activeDeck] = gainValue
+        if !isCrossfading {
+            decks[activeDeck].volume = gainValue
+        }
+    }
+
+    private func gain(for loudnessDb: Double?) -> Float {
+        guard normalizeLoudness, let loudnessDb, loudnessDb > 0 else { return 1.0 }
+        let linear = pow(10.0, -loudnessDb / 20.0)
+        return Float(min(max(linear, 0.25), 1.0))
+    }
+
+    private func nextIndex(automatic: Bool) -> Int? {
+        guard let currentIndex, !queue.isEmpty else { return nil }
+        if automatic && repeatMode == .one {
+            return currentIndex
+        }
+        if shuffleEnabled && queue.count > 1 {
+            let candidates = queue.indices.filter { $0 != currentIndex }
+            return candidates.randomElement()
+        }
+        if currentIndex + 1 < queue.count {
+            return currentIndex + 1
+        }
+        if repeatMode == .all {
+            return 0
+        }
+        return nil
+    }
+
+    private func topUpRadioIfNeeded() {
+        guard autoplayEnabled, let currentIndex, let song = current else { return }
+        let remaining = queue.count - 1 - currentIndex
+        guard remaining <= 2 else { return }
+
+        radioTask?.cancel()
+        radioTask = Task { [weak self] in
+            guard let self else { return }
+            let existingIDs = Set(queue.map(\.videoID))
+            let page: RadioPage?
+            if let continuation = radioContinuation {
+                page = try? await ytm.radio(continuation: continuation)
+            } else if radioSeedVideoID != song.videoID {
+                radioSeedVideoID = song.videoID
+                page = try? await ytm.radio(videoID: song.videoID)
+            } else {
+                page = nil
+            }
+            guard !Task.isCancelled, let page else { return }
+            let additions = page.tracks.filter { !existingIDs.contains($0.videoID) }.map(QueueItem.init)
+            if !additions.isEmpty {
+                queue.append(contentsOf: additions)
+                radioContinuation = page.continuation
+                persistQueue()
+                schedulePreloadNext()
+            }
+        }
+    }
+
+    private func reportHistoryIfReady() {
+        guard !reportedCurrentTrack,
+              let tracking = deckStreams[activeDeck]?.tracking else { return }
+        let threshold = duration > 0 ? min(25.0, duration * 0.5) : 25.0
+        guard position >= threshold else { return }
+        reportedCurrentTrack = true
+        let played = position
+        Task { try? await ytm.reportPlayback(tracking, played: played) }
+    }
+
+    func syncNowPlaying() {
+        nowPlaying.update(
+            item: current,
+            isPlaying: isPlaying,
+            isLive: isLive,
+            position: position,
+            duration: duration,
+            isLiked: isLikedProvider()
+        )
+    }
+
+    // MARK: - Persistence
+
+    private func persistQueue() {
+        let defaults = UserDefaults.standard
+        if let data = try? JSONEncoder().encode(Array(queue.prefix(200))) {
+            defaults.set(data, forKey: Self.queueStorageKey)
+        }
+        if let currentIndex {
+            defaults.set(currentIndex, forKey: Self.indexStorageKey)
+        } else {
+            defaults.removeObject(forKey: Self.indexStorageKey)
+        }
+    }
+
+    private func restoreQueue() {
+        let defaults = UserDefaults.standard
+        guard let data = defaults.data(forKey: Self.queueStorageKey),
+              let saved = try? JSONDecoder().decode([QueueItem].self, from: data),
+              !saved.isEmpty else { return }
+        queue = saved
+        let savedIdx = defaults.integer(forKey: Self.indexStorageKey)
+        currentIndex = saved.indices.contains(savedIdx) ? savedIdx : 0
+        if let item = current {
+            duration = item.duration ?? 0
+        }
+    }
+}

@@ -1,0 +1,113 @@
+import SwiftUI
+import YTMKit
+
+/// Top-level iOS tab layout with a persistent floating mini-player bar above the tab bar and
+/// full-screen Now Playing presentation.
+struct RootTabView: View {
+    let ytm: YTMClient
+
+    @Environment(AccountStore.self) private var account
+    @Environment(PlayerEngine.self) private var player
+    @Environment(LyricsStore.self) private var lyrics
+    @Environment(AppCoordinator.self) private var coordinator
+
+    var body: some View {
+        @Bindable var coordinator = coordinator
+
+        TabView(selection: $coordinator.selectedTab) {
+            Tab("Home", systemImage: "house.fill", value: AppTab.home) {
+                tabStack { path in
+                    HomeTabView(ytm: ytm) { route in path.wrappedValue.append(route) }
+                }
+            }
+
+            Tab("Explore", systemImage: "safari.fill", value: AppTab.explore) {
+                tabStack { path in
+                    ExploreTabView(ytm: ytm) { route in path.wrappedValue.append(route) }
+                }
+            }
+
+            Tab("Library", systemImage: "music.note.list", value: AppTab.library) {
+                tabStack { path in
+                    LibraryTabView(ytm: ytm) { route in path.wrappedValue.append(route) }
+                }
+            }
+
+            Tab("Search", systemImage: "magnifyingglass", value: AppTab.search, role: .search) {
+                tabStack { path in
+                    SearchTabView(ytm: ytm) { route in path.wrappedValue.append(route) }
+                }
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if player.current != nil {
+                MiniPlayerBar {
+                    coordinator.showNowPlaying = true
+                }
+                .padding(.horizontal, 12)
+                .padding(.bottom, 54)
+            }
+        }
+        .fullScreenCover(isPresented: $coordinator.showNowPlaying) {
+            NowPlayingSheet()
+                .environment(account)
+                .environment(player)
+                .environment(lyrics)
+                .environment(coordinator)
+        }
+        .sheet(isPresented: $coordinator.showSignIn) {
+            SignInSheet { cookies in
+                Task { await account.signIn(cookies: cookies) }
+            }
+        }
+        .sheet(isPresented: $coordinator.showSettings) {
+            SettingsSheet()
+                .environment(account)
+                .environment(player)
+                .environment(lyrics)
+                .environment(coordinator)
+        }
+        .sheet(item: $coordinator.playlistPickerTrack) { track in
+            AddToPlaylistSheet(track: track, ytm: ytm)
+                .environment(account)
+        }
+    }
+
+    private func tabStack<Content: View>(@ViewBuilder content: @escaping (Binding<[NavigationRoute]>) -> Content) -> some View {
+        TabNavigationContainer(ytm: ytm, content: content)
+    }
+}
+
+private struct TabNavigationContainer<Content: View>: View {
+    let ytm: YTMClient
+    @ViewBuilder let content: (Binding<[NavigationRoute]>) -> Content
+    @State private var path: [NavigationRoute] = []
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            content($path)
+                .navigationDestination(for: NavigationRoute.self) { route in
+                    switch route {
+                    case .collection(let browseID, let title):
+                        CollectionDetailView(ytm: ytm, browseID: browseID, initialTitle: title) {
+                            path.append($0)
+                        }
+                    case .artist(let browseID, let name):
+                        ArtistDetailView(ytm: ytm, browseID: browseID, initialName: name) {
+                            path.append($0)
+                        }
+                    case .browse(let browseID, let params, let title):
+                        BrowseDetailView(ytm: ytm, browseID: browseID, params: params, initialTitle: title) {
+                            path.append($0)
+                        }
+                    case .likedSongs:
+                        LikedSongsView(ytm: ytm) { path.append($0) }
+                    case .history:
+                        HistoryView(ytm: ytm) { path.append($0) }
+                    case .librarySection(let section, let title):
+                        LibrarySectionView(ytm: ytm, section: section, title: title) { path.append($0) }
+                    }
+                }
+        }
+    }
+}
