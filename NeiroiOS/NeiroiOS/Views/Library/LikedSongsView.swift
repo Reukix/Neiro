@@ -8,8 +8,19 @@ struct LikedSongsView: View {
     @Environment(PlayerEngine.self) private var player
 
     @State private var tracks: [Track] = []
+    @State private var filterText = ""
     @State private var isLoading = true
     @State private var errorMessage: String?
+
+    private var filteredTracks: [Track] {
+        let query = filterText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return tracks }
+        return tracks.filter { track in
+            track.title.localizedCaseInsensitiveContains(query)
+                || track.artists.contains { $0.name.localizedCaseInsensitiveContains(query) }
+                || (track.album?.name.localizedCaseInsensitiveContains(query) ?? false)
+        }
+    }
 
     var body: some View {
         Group {
@@ -27,11 +38,11 @@ struct LikedSongsView: View {
                 }
             } else {
                 List {
-                    if !tracks.isEmpty {
+                    if !filteredTracks.isEmpty {
                         Section {
                             HStack(spacing: 12) {
                                 Button {
-                                    player.play(tracks, startingAt: 0)
+                                    player.play(filteredTracks, startingAt: 0)
                                 } label: {
                                     Label("Play", systemImage: "play.fill")
                                         .fontWeight(.semibold)
@@ -41,7 +52,7 @@ struct LikedSongsView: View {
                                 .buttonStyle(.borderedProminent)
 
                                 Button {
-                                    player.playShuffled(tracks)
+                                    player.playShuffled(filteredTracks)
                                 } label: {
                                     Label("Shuffle", systemImage: "shuffle")
                                         .fontWeight(.semibold)
@@ -56,10 +67,10 @@ struct LikedSongsView: View {
                     }
 
                     Section {
-                        ForEach(Array(tracks.enumerated()), id: \.element.videoID) { idx, track in
+                        ForEach(Array(filteredTracks.enumerated()), id: \.element.videoID) { idx, track in
                             TrackRowView(
                                 track: track,
-                                onPlay: { player.play(tracks, startingAt: idx) },
+                                onPlay: { player.play(filteredTracks, startingAt: idx) },
                                 onNavigate: onNavigate
                             )
                         }
@@ -73,6 +84,7 @@ struct LikedSongsView: View {
             }
         }
         .navigationTitle("Liked Songs")
+        .searchable(text: $filterText, prompt: "Filter songs")
         .task {
             await load()
         }

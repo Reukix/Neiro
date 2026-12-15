@@ -6,6 +6,7 @@ struct LibraryTabView: View {
     let onNavigate: (NavigationRoute) -> Void
 
     @Environment(AccountStore.self) private var account
+    @Environment(DownloadStore.self) private var downloads
     @Environment(AppCoordinator.self) private var coordinator
     @Environment(PlayerEngine.self) private var player
 
@@ -18,19 +19,32 @@ struct LibraryTabView: View {
     var body: some View {
         Group {
             if !account.isSignedIn {
-                ContentUnavailableView {
-                    Label("Your Music Library", systemImage: "music.note.list")
-                } description: {
-                    Text("Sign in with your Google account to access Liked Songs, playlists, saved albums, and listening history.")
-                } actions: {
-                    Button("Sign In") {
-                        coordinator.showSignIn = true
+                List {
+                    Section {
+                        downloadsRow
                     }
-                    .buttonStyle(.borderedProminent)
+
+                    Section {
+                        ContentUnavailableView {
+                            Label("Your Music Library", systemImage: "music.note.list")
+                        } description: {
+                            Text("Sign in with your Google account to access Liked Songs, playlists, saved albums, and listening history.")
+                        } actions: {
+                            Button("Sign In") {
+                                coordinator.showSignIn = true
+                            }
+                            .buttonStyle(.borderedProminent)
+                        }
+                        .listRowBackground(Color.clear)
+                    }
                 }
+                .listStyle(.insetGrouped)
+                .contentMargins(.bottom, player.current != nil ? 80 : 0, for: .scrollContent)
             } else {
                 List {
                     Section {
+                        downloadsRow
+
                         Button {
                             onNavigate(.likedSongs)
                         } label: {
@@ -152,6 +166,32 @@ struct LibraryTabView: View {
                 playlists = []
             }
         }
+    }
+
+    private var downloadsRow: some View {
+        Button {
+            onNavigate(.downloads)
+        } label: {
+            HStack {
+                Label("Downloads", systemImage: "arrow.down.circle.fill")
+                    .foregroundStyle(.primary)
+                Spacer()
+                if !downloads.activeProgress.isEmpty {
+                    ProgressView()
+                        .controlSize(.mini)
+                }
+                if !downloads.downloads.isEmpty {
+                    Text("\(downloads.downloads.count) · \(downloads.formattedTotalSize)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+                Image(systemName: "chevron.right")
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+            }
+        }
+        .buttonStyle(.plain)
     }
 
     private func loadPlaylists() async {

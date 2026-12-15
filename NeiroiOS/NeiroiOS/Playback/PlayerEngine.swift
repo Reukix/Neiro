@@ -26,8 +26,13 @@ final class PlayerEngine {
     private static let crossfadeStorageKey = "neiro.ios.crossfadeSeconds"
     private static let opusStorageKey = "neiro.ios.preferOpus"
     private static let qualityStorageKey = "neiro.ios.audioQuality"
+    private static let speedStorageKey = "neiro.ios.playbackSpeed"
+    private static let eqPresetStorageKey = "neiro.ios.eqPreset"
+    private static let eqGainsStorageKey = "neiro.ios.eqCustomGains"
     private static let loudnessStorageKey = "neiro.ios.normalizeLoudness"
     private static let autoplayStorageKey = "neiro.ios.autoplay"
+
+    static let speedOptions: [Float] = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0]
 
     let ytm: YTMClient
 
@@ -52,6 +57,39 @@ final class PlayerEngine {
             if clamped != crossfadeSeconds { crossfadeSeconds = clamped }
             UserDefaults.standard.set(clamped, forKey: Self.crossfadeStorageKey)
         }
+    }
+    var playbackSpeed: Float {
+        didSet {
+            let clamped = min(max(playbackSpeed, 0.5), 2.0)
+            if clamped != playbackSpeed { playbackSpeed = clamped; return }
+            UserDefaults.standard.set(clamped, forKey: Self.speedStorageKey)
+            applyPlaybackSpeedToDecks()
+            syncNowPlaying()
+        }
+    }
+    var eqPreset: EQPreset {
+        didSet {
+            guard oldValue != eqPreset else { return }
+            UserDefaults.standard.set(eqPreset.rawValue, forKey: Self.eqPresetStorageKey)
+            if eqPreset != .custom {
+                eqGains = eqPreset.defaultGains
+            } else {
+                eqDSP.setGains(eqGains)
+            }
+            handleEQModeTransition(wasActive: oldValue != .flat, isActive: eqPreset != .flat)
+        }
+    }
+    var eqGains: [Double] {
+        didSet {
+            guard eqGains.count == 5 else { return }
+            eqDSP.setGains(eqGains)
+            if eqPreset == .custom {
+                UserDefaults.standard.set(eqGains, forKey: Self.eqGainsStorageKey)
+            }
+        }
+    }
+    var isEQActive: Bool {
+        eqPreset != .flat && eqGains.contains { abs($0) > 0.05 }
     }
     var audioQuality: AudioQuality {
         didSet {
@@ -98,6 +136,7 @@ final class PlayerEngine {
     @ObservationIgnored private let audioSession = AudioSessionManager()
     @ObservationIgnored private let nowPlaying = NowPlayingBridge()
     @ObservationIgnored private let opusServer: OpusServer
+    @ObservationIgnored private let eqDSP = EQDSPState()
     @ObservationIgnored private var decks: [AVPlayer] = [AVPlayer(), AVPlayer()]
     @ObservationIgnored private var activeDeck = 0
     @ObservationIgnored private var deckLoaders: [PlaylistLoader?] = [nil, nil]
@@ -123,6 +162,8 @@ final class PlayerEngine {
     @ObservationIgnored private var onToggleLike: () -> Void = {}
     @ObservationIgnored private var liveLyricProvider: ((TimeInterval) -> String?)?
     @ObservationIgnored private var onTrackChanged: ((QueueItem?, QueueItem?, TimeInterval?) -> Void)?
+    @ObservationIgnored private var localStreamProvider: ((String) -> ResolvedStream?)?
+    @ObservationIgnored private var onNowPlayingSync: ((QueueItem?, Bool, TimeInterval, TimeInterval, String?) -> Void)?
     @ObservationIgnored private var lastPublishedLyric: String?
 
     init(ytm: YTMClient) {
@@ -131,6 +172,20 @@ final class PlayerEngine {
 
         let defaults = UserDefaults.standard
         self.crossfadeSeconds = defaults.object(forKey: Self.crossfadeStorageKey) as? Double ?? 4.0
+        let savedSpeed = defaults.object(forKey: Self.speedStorageKey) as? Float ?? 1.0
+        self.playbackSpeed = min(max(savedSpeed, 0.5), 2.0)
+        let savedEQ = defaults.string(forKey: Self.eqPresetStorageKey).flatMap(EQPreset.init) ?? .flat
+        self.eqPreset = savedEQ
+        let initialGains: [Double]
+        if savedEQ == .custom,
+           let savedGains = defaults.array(forKey: Self.eqGainsStorageKey) as? [Double],
+           savedGains.count == 5 {
+            initialGains = savedGains
+        } else {
+            initialGains = savedEQ.defaultGains
+        }
+        self.eqGains = initialGains
+        self.eqDSP.setGains(initialGains)
         if let savedQuality = defaults.string(forKey: Self.qualityStorageKey).flatMap(AudioQuality.init) {
             self.audioQuality = savedQuality
         } else if defaults.object(forKey: Self.opusStorageKey) as? Bool == false {
@@ -143,6 +198,7 @@ final class PlayerEngine {
 
         for deck in decks {
             deck.automaticallyWaitsToMinimizeStalling = true
+            deck.defaultRate = self.playbackSpeed
             // Audio-only player: disable AirPlay URL handoff so iPhone decodes locally and streams over
             // AirPlay 2 instead of asking the AirPlay receiver to fetch loopback / custom-scheme URLs.
             deck.allowsExternalPlayback = false
@@ -189,6 +245,60 @@ final class PlayerEngine {
         liveLyricProvider = liveLine
         self.onTrackChanged = onTrackChanged
         syncNowPlaying()
+    }
+
+    func bindLocalDownloads(_ provider: @escaping (String) -> ResolvedStream?) {
+        localStreamProvider = provider
+    }
+
+    func bindLiveActivitySync(_ handler: @escaping (QueueItem?, Bool, TimeInterval, TimeInterval, String?) -> Void) {
+        onNowPlayingSync = handler
+        syncNowPlaying()
+    }
+
+    func setEQBand(_ index: Int, gainDB: Double) {
+        guard eqGains.indices.contains(index) else { return }
+        let wasActive = isEQActive
+        var updated = eqGains
+        updated[index] = min(max(gainDB, -12), 12)
+        if eqPreset != .custom {
+            eqPreset = .custom
+        }
+        eqGains = updated
+        let nowActive = isEQActive
+        if !wasActive && nowActive {
+            handleEQModeTransition(wasActive: false, isActive: true)
+        }
+    }
+
+    private func applyPlaybackSpeedToDecks() {
+        for deck in decks {
+            deck.defaultRate = playbackSpeed
+        }
+        if isPlaying && !isLive {
+            decks[activeDeck].rate = playbackSpeed
+        }
+    }
+
+    private func handleEQModeTransition(wasActive: Bool, isActive: Bool) {
+        guard wasActive != isActive, let song = current, decks[activeDeck].currentItem != nil else { return }
+        // Only reload when switching into EQ while playing an HLS/Opus stream (MTAudioProcessingTap requires file assets).
+        let currentStream = deckStreams[activeDeck]
+        let needsReload = isActive && (currentStream?.isHLS == true || currentStream?.opusInitSegment != nil || currentStream?.playlist != nil)
+        if needsReload {
+            let resumeAt = position
+            let shouldAutoPlay = isPlaying
+            Task { [weak self] in
+                await self?.reloadCurrentAt(resumeAt, song: song, forceDirectFallback: true, shouldPlay: shouldAutoPlay)
+            }
+        } else if isActive, let item = decks[activeDeck].currentItem, item.audioMix == nil {
+            let dsp = eqDSP
+            Task {
+                if let mix = await AudioEQTapBuilder.makeAudioMix(for: item, dsp: dsp) {
+                    item.audioMix = mix
+                }
+            }
+        }
     }
 
     // MARK: - Queue Commands
@@ -331,7 +441,11 @@ final class PlayerEngine {
             loadAndPlayCurrent()
             return
         }
+        decks[activeDeck].defaultRate = isLive ? 1.0 : playbackSpeed
         decks[activeDeck].play()
+        if !isLive && playbackSpeed != 1.0 {
+            decks[activeDeck].rate = playbackSpeed
+        }
         isPlaying = true
         syncNowPlaying()
     }
@@ -519,28 +633,36 @@ final class PlayerEngine {
     }
 
     private func resolveStream(for videoID: String, forceAAC: Bool) async throws -> ResolvedStream {
-        let effectiveQuality: AudioQuality = forceAAC && (audioQuality == .highest || audioQuality == .high)
+        if let local = localStreamProvider?(videoID) {
+            return local
+        }
+        let needFileForEQ = isEQActive
+        let effectiveQuality: AudioQuality = (forceAAC || needFileForEQ) && (audioQuality == .highest || audioQuality == .high)
             ? .standard
             : audioQuality
-        let wantOpus = !forceAAC && (effectiveQuality == .highest || effectiveQuality == .high || effectiveQuality == .low)
+        let wantOpus = !forceAAC && !needFileForEQ && (effectiveQuality == .highest || effectiveQuality == .high || effectiveQuality == .low)
         let opusReady = wantOpus ? await opusServer.start() : false
         return try await ytm.stream(videoID: videoID, quality: effectiveQuality, allowOpus: opusReady)
     }
 
     private func makePlayerItem(for stream: ResolvedStream, deck: Int, preferDirectURL: Bool = false) -> AVPlayerItem {
         deckLoaders[deck] = nil
-        if preferDirectURL {
-            return AVPlayerItem(url: stream.hlsURL ?? stream.url)
-        }
-        if stream.opusInitSegment != nil, let opusURL = opusServer.url(for: stream, deck: deck) {
-            return AVPlayerItem(url: opusURL)
-        }
-        if let playlist = stream.playlist, !stream.isHLS {
+        let item: AVPlayerItem
+        if stream.url.isFileURL {
+            item = AVPlayerItem(url: stream.url)
+        } else if preferDirectURL || isEQActive {
+            item = AVPlayerItem(url: isEQActive ? stream.url : (stream.hlsURL ?? stream.url))
+        } else if stream.opusInitSegment != nil, let opusURL = opusServer.url(for: stream, deck: deck) {
+            item = AVPlayerItem(url: opusURL)
+        } else if let playlist = stream.playlist, !stream.isHLS {
             let (asset, loader) = PlaylistLoader.asset(playing: playlist)
             deckLoaders[deck] = loader
-            return AVPlayerItem(asset: asset)
+            item = AVPlayerItem(asset: asset)
+        } else {
+            item = AVPlayerItem(url: stream.url)
         }
-        return AVPlayerItem(url: stream.url)
+        item.audioTimePitchAlgorithm = .timeDomain
+        return item
     }
 
     private func startStream(
@@ -552,6 +674,11 @@ final class PlayerEngine {
     ) async throws {
         let player = decks[deck]
         let item = makePlayerItem(for: stream, deck: deck, preferDirectURL: preferDirectURL)
+        if isEQActive && !stream.isHLS && stream.opusInitSegment == nil {
+            if let mix = await AudioEQTapBuilder.makeAudioMix(for: item, dsp: eqDSP) {
+                item.audioMix = mix
+            }
+        }
         deckStreams[deck] = stream
         deckGains[deck] = gain(for: stream.loudnessDb)
         isLive = stream.isLive
@@ -562,6 +689,7 @@ final class PlayerEngine {
 
         player.replaceCurrentItem(with: item)
         player.volume = deckGains[deck]
+        player.defaultRate = stream.isLive ? 1.0 : playbackSpeed
         attachObservers(to: deck)
 
         if let seekTo, seekTo > 0, !stream.isLive {
@@ -569,12 +697,16 @@ final class PlayerEngine {
         }
         if autoPlay {
             player.play()
+            if !stream.isLive && playbackSpeed != 1.0 {
+                player.rate = playbackSpeed
+            }
         } else {
             player.pause()
         }
     }
 
     private static func qualityBadge(for stream: ResolvedStream, preferDirectURL: Bool) -> String {
+        if stream.url.isFileURL { return String(localized: "Offline") }
         if stream.isLive { return "LIVE" }
         if stream.isHLS || (preferDirectURL && stream.hlsURL != nil) { return "HLS" }
         let isOpus = stream.opusInitSegment != nil
@@ -679,10 +811,16 @@ final class PlayerEngine {
     private func schedulePreloadNext() {
         preloadTask?.cancel()
         guard let upcoming = upNext else { return }
-        if preloadedNext?.videoID == upcoming.videoID { return }
+        let artworkURL = upcoming.artworkURL
         preloadTask = Task(priority: .utility) { [weak self] in
+            // Warm next cover + fluid ambient backdrop palette immediately for 0ms track transitions.
+            async let warmArt: Void = ArtworkImageCache.shared.preload(url: artworkURL, pixels: 1080)
+            async let warmPalette = AmbientPaletteCache.shared.palette(for: artworkURL)
+            _ = await (warmArt, warmPalette)
+
             try? await Task.sleep(for: .seconds(2))
             guard let self, !Task.isCancelled else { return }
+            if self.preloadedNext?.videoID == upcoming.videoID { return }
             if let stream = try? await resolveStream(for: upcoming.videoID, forceAAC: false) {
                 preloadedNext = (upcoming.videoID, stream)
             }
@@ -859,9 +997,11 @@ final class PlayerEngine {
             isLive: isLive,
             position: position,
             duration: duration,
+            playbackSpeed: playbackSpeed,
             isLiked: isLikedProvider(),
             artistOverride: liveLyric
         )
+        onNowPlayingSync?(current, isPlaying, position, duration, liveLyric)
     }
 
     // MARK: - Persistence

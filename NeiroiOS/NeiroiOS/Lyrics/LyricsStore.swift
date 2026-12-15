@@ -58,6 +58,23 @@ final class LyricsStore {
         self.preferTranslationInNowPlaying = defaults.object(forKey: Self.nowPlayingTranslationKey) as? Bool ?? false
     }
 
+    /// Returns both original and translated synced lyric lines for Live Activity / Dynamic Island cards.
+    func activeLyricPair(at position: TimeInterval) -> (primary: String, translation: String?)? {
+        guard showLiveLyricsInNowPlaying,
+              let lyrics, lyrics.isSynced,
+              let index = lyrics.line(at: position + offset),
+              lyrics.lines.indices.contains(index) else { return nil }
+        let line = lyrics.lines[index]
+        let primary = line.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !primary.isEmpty else { return nil }
+        let trans = showTranslation ? line.translation?.trimmingCharacters(in: .whitespacesAndNewlines) : nil
+        let cleanTrans = (trans?.isEmpty == false) ? trans : nil
+        if preferTranslationInNowPlaying, let cleanTrans {
+            return (cleanTrans, primary)
+        }
+        return (primary, cleanTrans)
+    }
+
     /// Returns the active synced lyric line for Dynamic Island & Lock Screen Now Playing, or `nil`
     /// when disabled, unsynced, before the first line, or during an instrumental pause.
     func activeLyricLine(at position: TimeInterval) -> String? {

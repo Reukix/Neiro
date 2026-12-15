@@ -1,11 +1,14 @@
 import SwiftUI
+import UIKit
 
-/// Compact frosted floating player bar anchored above the iOS tab bar on iOS 18–26.0.
+/// Compact frosted floating player bar anchored above the iOS tab bar on iOS 18–26.0, supporting
+/// Apple Music-style horizontal swipe left/right to skip tracks.
 struct MiniPlayerBar: View {
     let onOpen: () -> Void
 
     @Environment(PlayerEngine.self) private var player
     @Environment(ThemeStore.self) private var theme
+    @State private var swipeOffset: CGFloat = 0
 
     var body: some View {
         if let song = player.current {
@@ -65,8 +68,30 @@ struct MiniPlayerBar: View {
             .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             .shadow(color: .black.opacity(0.18), radius: 12, y: 4)
+            .offset(x: swipeOffset)
             .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             .onTapGesture(perform: onOpen)
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 18)
+                    .onChanged { value in
+                        guard abs(value.translation.width) > abs(value.translation.height) * 1.3 else { return }
+                        swipeOffset = max(-54, min(54, value.translation.width * 0.45))
+                    }
+                    .onEnded { value in
+                        let dx = value.translation.width
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                            swipeOffset = 0
+                        }
+                        guard abs(dx) > abs(value.translation.height) * 1.2 else { return }
+                        if dx < -42 {
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            player.next()
+                        } else if dx > 42 {
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            player.previous()
+                        }
+                    }
+            )
         }
     }
 }
@@ -97,6 +122,7 @@ struct GlassMiniPlayerAccessory: View {
     @Environment(PlayerEngine.self) private var player
     @Environment(ThemeStore.self) private var theme
     @Environment(\.tabViewBottomAccessoryPlacement) private var placement
+    @State private var swipeOffset: CGFloat = 0
 
     var body: some View {
         if let song = player.current {
@@ -151,8 +177,30 @@ struct GlassMiniPlayerAccessory: View {
                 }
             }
             .padding(.horizontal, isInline ? 10 : 14)
+            .offset(x: swipeOffset)
             .contentShape(.rect)
             .onTapGesture(perform: onOpen)
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 18)
+                    .onChanged { value in
+                        guard abs(value.translation.width) > abs(value.translation.height) * 1.3 else { return }
+                        swipeOffset = max(-36, min(36, value.translation.width * 0.35))
+                    }
+                    .onEnded { value in
+                        let dx = value.translation.width
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
+                            swipeOffset = 0
+                        }
+                        guard abs(dx) > abs(value.translation.height) * 1.2 else { return }
+                        if dx < -40 {
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            player.next()
+                        } else if dx > 40 {
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            player.previous()
+                        }
+                    }
+            )
         }
     }
 }

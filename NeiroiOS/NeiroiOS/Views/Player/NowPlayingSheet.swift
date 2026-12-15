@@ -17,6 +17,7 @@ struct NowPlayingSheet: View {
         case dismiss
         case openLyrics
         case collapsePanel
+        case skipHorizontal
         case ignored
     }
 
@@ -25,6 +26,7 @@ struct NowPlayingSheet: View {
     private static let swipeUpThreshold: CGFloat = 52
     private static let swipeUpVelocityThreshold: CGFloat = 130
     private static let collapsePanelThreshold: CGFloat = 48
+    private static let horizontalSkipThreshold: CGFloat = 68
 
     private enum RightPaneTab: String, CaseIterable {
         case lyrics
@@ -34,6 +36,7 @@ struct NowPlayingSheet: View {
     @Environment(PlayerEngine.self) private var player
     @Environment(AccountStore.self) private var account
     @Environment(LyricsStore.self) private var lyrics
+    @Environment(DownloadStore.self) private var downloads
     @Environment(AppCoordinator.self) private var coordinator
     @Environment(ThemeStore.self) private var theme
     @Environment(\.dismiss) private var dismiss
@@ -41,14 +44,19 @@ struct NowPlayingSheet: View {
     @State private var mode: PanelMode = .artwork
     @State private var rightPaneTab: RightPaneTab = .lyrics
     @State private var playlistPickerTrack: Track?
+    @State private var showComments = false
+    @State private var showLyricShare = false
+    @State private var showEqualizer = false
     @State private var isScrubbing = false
     @State private var lastViewportHeight: CGFloat = 844
     @State private var hingePosture: DuoHingePosture = .none
     @State private var dragOffset: CGFloat = 0
     @State private var upwardPull: CGFloat = 0
     @State private var panelCollapsePull: CGFloat = 0
+    @State private var artworkSwipeX: CGFloat = 0
     @State private var dragLock: VerticalDragLock?
     @State private var hasTriggeredUpHaptic = false
+    @State private var hasTriggeredSkipHaptic = false
     @State private var isDismissing = false
 
     private var sheetCornerRadius: CGFloat {
@@ -136,12 +144,36 @@ struct NowPlayingSheet: View {
             dragOffset = 0
             upwardPull = 0
             panelCollapsePull = 0
+            artworkSwipeX = 0
             dragLock = nil
             hasTriggeredUpHaptic = false
+            hasTriggeredSkipHaptic = false
         }
         .sheet(item: $playlistPickerTrack) { track in
             AddToPlaylistSheet(track: track, ytm: player.ytm)
                 .environment(account)
+                .environment(theme)
+                .tint(theme.accent)
+        }
+        .sheet(isPresented: $showComments) {
+            if let song = player.current {
+                CommentsSheet(song: song, ytm: player.ytm)
+                    .environment(player)
+                    .environment(account)
+                    .environment(theme)
+                    .tint(theme.accent)
+            }
+        }
+        .sheet(isPresented: $showLyricShare) {
+            if let song = player.current, let loaded = lyrics.lyrics {
+                LyricShareSheet(song: song, lyrics: loaded)
+                    .environment(theme)
+                    .tint(theme.accent)
+            }
+        }
+        .sheet(isPresented: $showEqualizer) {
+            EqualizerSheet()
+                .environment(player)
                 .environment(theme)
                 .tint(theme.accent)
         }
@@ -389,15 +421,24 @@ struct NowPlayingSheet: View {
             Spacer()
 
             Menu {
-                sleepTimerMenu
+                moreActionsMenu
             } label: {
-                Image(systemName: player.sleepTimerOption == .off ? "moon" : "moon.fill")
-                    .font(.headline)
-                    .foregroundStyle(player.sleepTimerOption == .off ? .white : theme.accent)
-                    .frame(width: 36, height: 36)
-                    .background(.white.opacity(0.1), in: Circle())
+                ZStack(alignment: .topTrailing) {
+                    Image(systemName: "ellipsis")
+                        .font(.headline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 36, height: 36)
+                        .background(.white.opacity(0.1), in: Circle())
+
+                    if player.sleepTimerOption != .off || player.isEQActive || abs(player.playbackSpeed - 1.0) > 0.01 {
+                        Circle()
+                            .fill(theme.accent)
+                            .frame(width: 8, height: 8)
+                            .offset(x: -1, y: 1)
+                    }
+                }
             }
-            .accessibilityLabel("Sleep Timer")
+            .accessibilityLabel("More Options")
         }
         .padding(.horizontal, 20)
         .padding(.top, 8)
@@ -418,6 +459,9 @@ struct NowPlayingSheet: View {
                 .frame(maxWidth: maxArtworkWidth, maxHeight: maxArtworkWidth)
                 .scaleEffect(player.isPlaying ? 1.0 : 0.92)
                 .animation(.spring(response: 0.45, dampingFraction: 0.78), value: player.isPlaying)
+                .offset(x: artworkSwipeX)
+                .rotationEffect(.degrees(Double(artworkSwipeX) * 0.045))
+                .opacity(max(0.55, 1.0 - Double(abs(artworkSwipeX)) / 280.0))
                 .shadow(color: .black.opacity(0.42), radius: 26, y: 14)
                 .padding(.horizontal, 28)
 
@@ -455,13 +499,43 @@ struct NowPlayingSheet: View {
         HStack(alignment: .center, spacing: 12) {
             if showText {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(song.title)
-                        .font(.title3.bold())
-                        .lineLimit(2)
-                    Text(song.artist)
-                        .font(.body)
-                        .foregroundStyle(.white.opacity(0.72))
-                        .lineLimit(1)
+                    if let albumID = song.albumID {
+                        Button {
+                            coordinator.navigate(to: .collection(browseID: albumID, title: song.album ?? song.title))
+                        } label: {
+                            Text(song.title)
+                                .font(.title3.bold())
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                        }
+                        .buttonStyle(.plain)
+                    } else {
+                        Text(song.title)
+                            .font(.title3.bold())
+                            .lineLimit(2)
+                    }
+
+                    if let artistID = song.artistID {
+                        Button {
+                            coordinator.navigate(to: .artist(browseID: artistID, name: song.artist))
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text(song.artist)
+                                    .font(.body)
+                                    .foregroundStyle(.white.opacity(0.76))
+                                    .lineLimit(1)
+                                Image(systemName: "chevron.right")
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(.white.opacity(0.45))
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    } else {
+                        Text(song.artist)
+                            .font(.body)
+                            .foregroundStyle(.white.opacity(0.72))
+                            .lineLimit(1)
+                    }
                 }
             }
 
@@ -741,7 +815,9 @@ struct NowPlayingSheet: View {
 
         if dragLock == nil {
             guard hypot(tx, ty) >= 12 else { return }
-            if abs(tx) > abs(ty) * 0.85 {
+            if abs(tx) > abs(ty) * 1.15 {
+                dragLock = .skipHorizontal
+            } else if abs(tx) > abs(ty) * 0.85 {
                 dragLock = .ignored
             } else if ty > 0 {
                 dragLock = .dismiss
@@ -754,12 +830,22 @@ struct NowPlayingSheet: View {
         case .dismiss:
             dragOffset = max(0, ty)
             upwardPull = 0
+            artworkSwipeX = 0
         case .openLyrics:
             dragOffset = 0
+            artworkSwipeX = 0
             let pull = max(0, -ty)
             upwardPull = min(pull, 140)
             if pull >= Self.swipeUpThreshold && !hasTriggeredUpHaptic {
                 hasTriggeredUpHaptic = true
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            }
+        case .skipHorizontal:
+            dragOffset = 0
+            upwardPull = 0
+            artworkSwipeX = max(-140, min(140, tx * 0.65))
+            if abs(tx) >= Self.horizontalSkipThreshold && !hasTriggeredSkipHaptic {
+                hasTriggeredSkipHaptic = true
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
             }
         case .collapsePanel, .ignored, .none:
@@ -771,6 +857,7 @@ struct NowPlayingSheet: View {
         let lock = dragLock
         dragLock = nil
         hasTriggeredUpHaptic = false
+        hasTriggeredSkipHaptic = false
 
         switch lock {
         case .dismiss:
@@ -793,6 +880,17 @@ struct NowPlayingSheet: View {
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.84)) {
                     upwardPull = 0
                 }
+            }
+        case .skipHorizontal:
+            let tx = value.translation.width
+            let predicted = value.predictedEndTranslation.width
+            if tx < -Self.horizontalSkipThreshold || predicted < -140 {
+                player.next()
+            } else if tx > Self.horizontalSkipThreshold || predicted > 140 {
+                player.previous()
+            }
+            withAnimation(.spring(response: 0.34, dampingFraction: 0.80)) {
+                artworkSwipeX = 0
             }
         case .collapsePanel, .ignored, .none:
             break
@@ -898,6 +996,103 @@ struct NowPlayingSheet: View {
     }
 
     @ViewBuilder
+    private var moreActionsMenu: some View {
+        if let song = player.current {
+            Button {
+                showComments = true
+            } label: {
+                Label("Comments", systemImage: "bubble.left.and.bubble.right")
+            }
+
+            if lyrics.lyrics != nil {
+                Button {
+                    showLyricShare = true
+                } label: {
+                    Label("Share Lyrics Card", systemImage: "text.quote")
+                }
+            }
+
+            if downloads.isDownloaded(song.videoID) {
+                Button(role: .destructive) {
+                    downloads.removeDownload(song.videoID)
+                } label: {
+                    Label("Remove Download", systemImage: "trash")
+                }
+            } else if let progress = downloads.activeProgress[song.videoID] {
+                Button {
+                    downloads.cancelDownload(song.videoID)
+                } label: {
+                    Label("Downloading \(Int(progress * 100))% (Cancel)", systemImage: "xmark.circle")
+                }
+            } else {
+                Button {
+                    downloads.download(song)
+                } label: {
+                    Label("Download Offline", systemImage: "arrow.down.circle")
+                }
+            }
+
+            Divider()
+
+            Button {
+                showEqualizer = true
+            } label: {
+                Label(
+                    player.isEQActive ? "Equalizer (\(player.eqPreset.displayName))" : "Equalizer & Speed",
+                    systemImage: "slider.vertical.3"
+                )
+            }
+
+            Menu {
+                ForEach(PlayerEngine.speedOptions, id: \.self) { speed in
+                    Button {
+                        player.playbackSpeed = speed
+                    } label: {
+                        if abs(player.playbackSpeed - speed) < 0.01 {
+                            Label(EqualizerSheet.formatSpeed(speed), systemImage: "checkmark")
+                        } else {
+                            Text(EqualizerSheet.formatSpeed(speed))
+                        }
+                    }
+                }
+            } label: {
+                Label("Playback Speed (\(EqualizerSheet.formatSpeed(player.playbackSpeed)))", systemImage: "gauge.with.needle")
+            }
+
+            Menu {
+                sleepTimerMenu
+            } label: {
+                Label("Sleep Timer", systemImage: player.sleepTimerOption == .off ? "moon" : "moon.fill")
+            }
+
+            if song.artistID != nil || song.albumID != nil {
+                Divider()
+                if let artistID = song.artistID {
+                    Button {
+                        coordinator.navigate(to: .artist(browseID: artistID, name: song.artist))
+                    } label: {
+                        Label("Go to Artist", systemImage: "person.circle")
+                    }
+                }
+                if let albumID = song.albumID {
+                    Button {
+                        coordinator.navigate(to: .collection(browseID: albumID, title: song.album ?? song.title))
+                    } label: {
+                        Label("Go to Album", systemImage: "square.stack")
+                    }
+                }
+            }
+
+            if let shareURL = URL(string: "https://music.youtube.com/watch?v=\(song.videoID)") {
+                Divider()
+                ShareLink(item: shareURL) {
+                    Label("Share Song Link", systemImage: "square.and.arrow.up")
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
     private var sleepTimerMenu: some View {
         if let remaining = player.sleepTimerRemaining {
             Text("Remaining: \(NeiroTheme.formatTime(remaining))")
@@ -998,7 +1193,7 @@ private struct PlaybackScrubberRow: View {
             HStack(spacing: 4) {
                 Image(systemName: "waveform")
                     .font(.system(size: 9, weight: .bold))
-                Text(player.activeQualityBadge ?? player.audioQuality.shortBadge)
+                Text(qualitySummaryLabel)
                     .font(.caption2.weight(.semibold).monospacedDigit())
             }
             .foregroundStyle(.white.opacity(0.86))
@@ -1007,6 +1202,15 @@ private struct PlaybackScrubberRow: View {
             .background(.white.opacity(0.14), in: Capsule())
         }
         .accessibilityLabel("Audio Quality")
+    }
+
+    private var qualitySummaryLabel: String {
+        var parts = [player.activeQualityBadge ?? player.audioQuality.shortBadge]
+        if player.isEQActive { parts.append("EQ") }
+        if abs(player.playbackSpeed - 1.0) > 0.01 {
+            parts.append(EqualizerSheet.formatSpeed(player.playbackSpeed))
+        }
+        return parts.joined(separator: " · ")
     }
 }
 

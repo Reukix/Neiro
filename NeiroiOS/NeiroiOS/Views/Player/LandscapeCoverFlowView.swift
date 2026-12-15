@@ -48,6 +48,7 @@ struct LandscapeCoverFlowView: View {
 
     @Environment(AccountStore.self) private var account
     @Environment(PlayerEngine.self) private var player
+    @Environment(DownloadStore.self) private var downloads
     @Environment(AppCoordinator.self) private var coordinator
     @Environment(ThemeStore.self) private var theme
     @Environment(\.colorScheme) private var colorScheme
@@ -59,6 +60,9 @@ struct LandscapeCoverFlowView: View {
     @State private var dragProgress: Double = 0
     @State private var lastHapticIndex: Int = 0
     @State private var resolvingPlayID: String?
+    @State private var flippedEntryID: String?
+    @State private var flippedTracksCache: [String: [Track]] = [:]
+    @State private var loadingFlipID: String?
     @State private var presentedRoute: NavigationRoute?
 
     private var entries: [Entry] {
@@ -159,6 +163,7 @@ struct LandscapeCoverFlowView: View {
             }
             .environment(account)
             .environment(player)
+            .environment(downloads)
             .environment(coordinator)
             .environment(theme)
             .tint(theme.accent)
@@ -220,20 +225,28 @@ struct LandscapeCoverFlowView: View {
                     let opacity = absD > 5.2 ? max(0, 1 - (absD - 5.2) / 1.3) : 1.0
                     let isCenter = absD < 0.35
 
+                    let isFlipped = isCenter && flippedEntryID == entry.id
+
                     CoverFlowCardSurface(
                         entry: entry,
                         cardSize: cardSize,
                         reflectionHeight: reflectionHeight,
                         isCenter: isCenter,
+                        isFlipped: isFlipped,
+                        flippedTracks: flippedTracksCache[entry.id] ?? [],
+                        isLoadingFlipTracks: loadingFlipID == entry.id,
+                        playingVideoID: player.current?.videoID,
+                        accentColor: theme.accent,
                         showShadow: absD < 1.5,
                         isResolvingPlay: resolvingPlayID == entry.id,
                         colorScheme: colorScheme,
                         onTapCard: {
                             if isCenter {
-                                openOrPlayEntry(entry, at: index)
+                                openOrFlipEntry(entry, at: index)
                             } else {
                                 UISelectionFeedbackGenerator().selectionChanged()
                                 withAnimation(.spring(response: 0.38, dampingFraction: 0.84)) {
+                                    flippedEntryID = nil
                                     selectedIndex = index
                                     dragProgress = 0
                                 }
@@ -242,6 +255,14 @@ struct LandscapeCoverFlowView: View {
                         },
                         onTapPlay: {
                             playEntry(entry, at: index)
+                        },
+                        onCloseFlip: {
+                            withAnimation(.spring(response: 0.44, dampingFraction: 0.82)) {
+                                flippedEntryID = nil
+                            }
+                        },
+                        onSelectFlippedTrack: { tracks, trackIdx in
+                            player.play(tracks, startingAt: trackIdx)
                         }
                     )
                     .rotation3DEffect(
@@ -253,12 +274,12 @@ struct LandscapeCoverFlowView: View {
                     .scaleEffect(scale)
                     .offset(x: xOffset, y: -(reflectionHeight * 0.22))
                     .opacity(opacity)
-                    .zIndex(100.0 - absD)
+                    .zIndex(isFlipped ? 250.0 : (100.0 - absD))
                 }
             }
 
             // Focused item Title + Subtitle resting over the soft lower reflection
-            if let activeEntry {
+            if let activeEntry, flippedEntryID != activeEntry.id {
                 VStack(spacing: 2) {
                     Text(activeEntry.title)
                         .font(.subheadline.bold())
@@ -289,6 +310,11 @@ struct LandscapeCoverFlowView: View {
         .gesture(
             DragGesture(minimumDistance: 8)
                 .onChanged { value in
+                    if flippedEntryID != nil {
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                            flippedEntryID = nil
+                        }
+                    }
                     let step = max(cardSize * 0.54, 96)
                     dragProgress = -Double(value.translation.width / step)
                     let nearest = focusedIndex
@@ -488,6 +514,7 @@ struct LandscapeCoverFlowView: View {
 
     private func switchDeck(_ next: DeckKind) {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        flippedEntryID = nil
         activeDeck = next
         dragProgress = 0
         if next == .queue {
@@ -500,12 +527,26 @@ struct LandscapeCoverFlowView: View {
         lastHapticIndex = selectedIndex
     }
 
-    private func openOrPlayEntry(_ entry: Entry, at index: Int) {
+    /// Classic iPod Cover Flow touch: tracks play immediately, albums/playlists flip 180° in 3D
+    /// to reveal their interactive tracklist right on the back of the cover!
+    private func openOrFlipEntry(_ entry: Entry, at index: Int) {
         switch entry.payload {
         case .track, .queueIndex:
             playEntry(entry, at: index)
         case .collection(let browseID, _):
-            presentedRoute = .collection(browseID: browseID, title: entry.title)
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            withAnimation(.spring(response: 0.46, dampingFraction: 0.80)) {
+                flippedEntryID = flippedEntryID == entry.id ? nil : entry.id
+            }
+            if flippedTracksCache[entry.id] == nil {
+                loadingFlipID = entry.id
+                Task {
+                    defer { if loadingFlipID == entry.id { loadingFlipID = nil } }
+                    if let page = try? await ytm.collection(browseID) {
+                        flippedTracksCache[entry.id] = page.tracks
+                    }
+                }
+            }
         case .artist(let browseID):
             presentedRoute = .artist(browseID: browseID, name: entry.title)
         }
@@ -569,6 +610,8 @@ struct LandscapeCoverFlowView: View {
             LikedSongsView(ytm: ytm) { presentedRoute = $0 }
         case .history:
             HistoryView(ytm: ytm) { presentedRoute = $0 }
+        case .downloads:
+            DownloadsView()
         case .librarySection(let section, let title):
             LibrarySectionView(ytm: ytm, section: section, title: title) { presentedRoute = $0 }
         }
@@ -725,17 +768,24 @@ struct LandscapeCoverFlowView: View {
 }
 
 /// Hardware-composited 3D Cover Flow card + mirrored reflection backed by a single cached `UIImage`
-/// lookup per card so swiping stays locked at 120 Hz ProMotion.
+/// lookup per card, supporting classic 180° 3D flip-back tracklist inspection on albums & playlists.
 private struct CoverFlowCardSurface: View {
     let entry: LandscapeCoverFlowView.Entry
     let cardSize: CGFloat
     let reflectionHeight: CGFloat
     let isCenter: Bool
+    let isFlipped: Bool
+    let flippedTracks: [Track]
+    let isLoadingFlipTracks: Bool
+    let playingVideoID: String?
+    let accentColor: Color
     let showShadow: Bool
     let isResolvingPlay: Bool
     let colorScheme: ColorScheme
     let onTapCard: () -> Void
     let onTapPlay: () -> Void
+    let onCloseFlip: () -> Void
+    let onSelectFlippedTrack: ([Track], Int) -> Void
 
     @State private var loadedImage: UIImage?
     @State private var loadedKey: URL?
@@ -743,86 +793,101 @@ private struct CoverFlowCardSurface: View {
     var body: some View {
         let upgraded = entry.artworkURL?.upgradedArtworkURL(pixels: 544)
         let displayed = (loadedKey == upgraded ? loadedImage : nil) ?? upgraded.flatMap(ArtworkImageCache.cachedImage)
+        let flipWidth = max(cardSize * 1.48, 286)
+        let flipHeight = max(cardSize * 1.16, 218)
 
         ZStack(alignment: .top) {
-            // Pure SwiftUI cover + mirrored reflection flattened to a single Metal quad for 120 Hz 3D sweeps.
-            VStack(spacing: 1) {
-                coverArtwork(displayed)
-                    .frame(width: cardSize, height: cardSize)
-                    .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 5, style: .continuous)
-                            .strokeBorder(
-                                colorScheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.08),
-                                lineWidth: 0.6
-                            )
-                    )
-
-                coverArtwork(displayed)
-                    .frame(width: cardSize, height: cardSize)
-                    .scaleEffect(y: -1)
-                    .frame(width: cardSize, height: reflectionHeight, alignment: .top)
-                    .clipped()
-                    .opacity(colorScheme == .dark ? 0.34 : 0.42)
-                    .mask(
-                        LinearGradient(
-                            colors: [.black.opacity(0.9), .black.opacity(0.32), .clear],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-                    .allowsHitTesting(false)
-            }
-            .drawingGroup(opaque: false)
-            .shadow(
-                color: showShadow ? .black.opacity(isCenter ? (colorScheme == .dark ? 0.55 : 0.24) : 0.14) : .clear,
-                radius: isCenter ? 14 : 5,
-                y: isCenter ? 7 : 2
-            )
-
-            // Interactive top tap target & badges kept outside drawingGroup so UIKit ProgressView renders cleanly.
-            VStack {
-                HStack {
-                    Image(systemName: entry.badgeIcon)
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 22, height: 22)
-                        .background(.black.opacity(0.32), in: Circle())
-
-                    Spacer()
-
-                    if isCenter {
-                        Button(action: onTapPlay) {
-                            ZStack {
-                                Circle()
-                                    .fill(.black.opacity(0.62))
-                                    .frame(width: 32, height: 32)
-                                    .overlay(
-                                        Circle().strokeBorder(.white.opacity(0.24), lineWidth: 0.75)
+            if isFlipped {
+                // Back face: interactive tracklist panel (counter-rotated 180° so text reads naturally)
+                flippedBackFace(width: flipWidth, height: flipHeight)
+                    .rotation3DEffect(.degrees(180), axis: (x: 0, y: 1, z: 0))
+            } else {
+                // Front face: pure SwiftUI cover + mirrored reflection flattened to a single Metal quad
+                ZStack(alignment: .top) {
+                    VStack(spacing: 1) {
+                        coverArtwork(displayed)
+                            .frame(width: cardSize, height: cardSize)
+                            .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                    .strokeBorder(
+                                        colorScheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.08),
+                                        lineWidth: 0.6
                                     )
-                                if isResolvingPlay {
-                                    ProgressView()
-                                        .tint(.white)
-                                        .scaleEffect(0.7)
-                                } else {
-                                    Image(systemName: "play.fill")
-                                        .font(.system(size: 13, weight: .bold))
-                                        .foregroundStyle(.white)
-                                        .offset(x: 1)
+                            )
+
+                        coverArtwork(displayed)
+                            .frame(width: cardSize, height: cardSize)
+                            .scaleEffect(y: -1)
+                            .frame(width: cardSize, height: reflectionHeight, alignment: .top)
+                            .clipped()
+                            .opacity(colorScheme == .dark ? 0.34 : 0.42)
+                            .mask(
+                                LinearGradient(
+                                    colors: [.black.opacity(0.9), .black.opacity(0.32), .clear],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            )
+                            .allowsHitTesting(false)
+                    }
+                    .drawingGroup(opaque: false)
+                    .shadow(
+                        color: showShadow ? .black.opacity(isCenter ? (colorScheme == .dark ? 0.55 : 0.24) : 0.14) : .clear,
+                        radius: isCenter ? 14 : 5,
+                        y: isCenter ? 7 : 2
+                    )
+
+                    // Interactive top tap target & badges kept outside drawingGroup so UIKit ProgressView renders cleanly.
+                    VStack {
+                        HStack {
+                            Image(systemName: entry.badgeIcon)
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .frame(width: 22, height: 22)
+                                .background(.black.opacity(0.32), in: Circle())
+
+                            Spacer()
+
+                            if isCenter {
+                                Button(action: onTapPlay) {
+                                    ZStack {
+                                        Circle()
+                                            .fill(.black.opacity(0.62))
+                                            .frame(width: 32, height: 32)
+                                            .overlay(
+                                                Circle().strokeBorder(.white.opacity(0.24), lineWidth: 0.75)
+                                            )
+                                        if isResolvingPlay {
+                                            ProgressView()
+                                                .tint(.white)
+                                                .scaleEffect(0.7)
+                                        } else {
+                                            Image(systemName: "play.fill")
+                                                .font(.system(size: 13, weight: .bold))
+                                                .foregroundStyle(.white)
+                                                .offset(x: 1)
+                                        }
+                                    }
                                 }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Play")
                             }
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Play")
+                        .padding(8)
+                        Spacer()
                     }
+                    .frame(width: cardSize, height: cardSize)
+                    .contentShape(Rectangle())
+                    .onTapGesture(perform: onTapCard)
                 }
-                .padding(8)
-                Spacer()
             }
-            .frame(width: cardSize, height: cardSize)
-            .contentShape(Rectangle())
-            .onTapGesture(perform: onTapCard)
         }
+        .rotation3DEffect(
+            .degrees(isFlipped ? 180 : 0),
+            axis: (x: 0, y: 1, z: 0),
+            perspective: 0.45
+        )
         .task(id: upgraded) {
             guard let raw = entry.artworkURL, let key = upgraded else {
                 loadedImage = nil
@@ -839,6 +904,101 @@ private struct CoverFlowCardSurface: View {
             loadedImage = fetched
             loadedKey = key
         }
+    }
+
+    private func flippedBackFace(width: CGFloat, height: CGFloat) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(entry.title)
+                        .font(.subheadline.bold())
+                        .lineLimit(1)
+                    if !entry.subtitle.isEmpty {
+                        Text(entry.subtitle)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 4)
+                Button(action: onTapPlay) {
+                    Image(systemName: "play.fill")
+                        .font(.caption.bold())
+                        .foregroundStyle(.white)
+                        .frame(width: 26, height: 26)
+                        .background(accentColor, in: Circle())
+                }
+                .buttonStyle(.plain)
+
+                Button(action: onCloseFlip) {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.title3)
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+
+            Divider()
+
+            if isLoadingFlipTracks && flippedTracks.isEmpty {
+                Spacer()
+                ProgressView()
+                Spacer()
+            } else if flippedTracks.isEmpty {
+                Spacer()
+                Text("No Tracks")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(Array(flippedTracks.enumerated()), id: \.offset) { idx, track in
+                            let active = track.videoID == playingVideoID
+                            Button {
+                                onSelectFlippedTrack(flippedTracks, idx)
+                            } label: {
+                                HStack(spacing: 8) {
+                                    Text("\(idx + 1)")
+                                        .font(.caption2.monospacedDigit())
+                                        .foregroundStyle(active ? accentColor : .secondary)
+                                        .frame(width: 18, alignment: .trailing)
+                                    Text(track.title)
+                                        .font(.caption.weight(active ? .semibold : .regular))
+                                        .foregroundStyle(active ? accentColor : .primary)
+                                        .lineLimit(1)
+                                    Spacer(minLength: 4)
+                                    if let dur = track.duration, dur > 0 {
+                                        Text(NeiroTheme.formatTime(dur))
+                                            .font(.caption2.monospacedDigit())
+                                            .foregroundStyle(.tertiary)
+                                    }
+                                }
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 7)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            if idx + 1 < flippedTracks.count {
+                                Divider().padding(.leading, 36)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .frame(width: width, height: height)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(
+                    colorScheme == .dark ? Color.white.opacity(0.18) : Color.black.opacity(0.08),
+                    lineWidth: 0.75
+                )
+        )
+        .shadow(color: .black.opacity(colorScheme == .dark ? 0.55 : 0.22), radius: 18, y: 8)
     }
 
     @ViewBuilder

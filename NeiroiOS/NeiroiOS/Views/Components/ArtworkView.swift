@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import ImageIO
 import SwiftUI
@@ -43,8 +44,8 @@ extension URL {
     }
 }
 
-/// Thread-safe decoded `UIImage` cache with off-main-thread downsampling and in-flight deduplication,
-/// eliminating `AsyncImage` flicker and low-resolution scaling blur.
+/// Thread-safe decoded `UIImage` memory + disk cache with off-main-thread downsampling,
+/// GPU bitmap pre-decoding, and in-flight deduplication for zero-hitch cold starts and 120 Hz scrolling.
 actor ArtworkImageCache {
     static let shared = ArtworkImageCache()
 
@@ -55,10 +56,25 @@ actor ArtworkImageCache {
         return cache
     }()
 
+    private static let diskDirectory: URL? = {
+        guard let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else {
+            return nil
+        }
+        let dir = caches.appendingPathComponent("NeiroArtwork", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }()
+
     private var inFlight: [URL: Task<UIImage?, Never>] = [:]
+    private var writesSincePrune = 0
 
     nonisolated static func cachedImage(for url: URL) -> UIImage? {
         memoryCache.object(forKey: url as NSURL)
+    }
+
+    func preload(url: URL?, pixels: Int) async {
+        guard let url else { return }
+        _ = await image(for: url, pixels: pixels)
     }
 
     func image(for rawURL: URL, pixels: Int) async -> UIImage? {
@@ -71,30 +87,79 @@ actor ArtworkImageCache {
         }
 
         let task = Task<UIImage?, Never> {
-            var fetched = await Self.fetchAndDecode(upgraded, maxPixels: pixels)
+            // 1. Check lightweight persistent disk cache for instant cold-start covers.
+            if let diskImage = await Self.loadFromDisk(key: upgraded, maxPixels: pixels) {
+                Self.storeInMemory(diskImage, for: upgraded)
+                return diskImage
+            }
+
+            // 2. Fetch over network, decode off-thread, and persist raw bytes to disk.
+            var fetched = await Self.fetchAndDecode(upgraded, maxPixels: pixels, cacheKey: upgraded)
             if fetched == nil && upgraded != rawURL {
-                fetched = await Self.fetchAndDecode(rawURL, maxPixels: pixels)
+                fetched = await Self.fetchAndDecode(rawURL, maxPixels: pixels, cacheKey: upgraded)
             }
             if let fetched {
-                let cost = Int(fetched.size.width * fetched.size.height * fetched.scale * fetched.scale * 4)
-                Self.memoryCache.setObject(fetched, forKey: upgraded as NSURL, cost: cost)
+                Self.storeInMemory(fetched, for: upgraded)
             }
             return fetched
         }
         inFlight[upgraded] = task
         let result = await task.value
         inFlight[upgraded] = nil
+        if result != nil {
+            writesSincePrune += 1
+            if writesSincePrune >= 40 {
+                writesSincePrune = 0
+                Self.pruneDiskCacheIfNeeded()
+            }
+        }
         return result
     }
 
-    private static func fetchAndDecode(_ url: URL, maxPixels: Int) async -> UIImage? {
+    func clearDiskCache() {
+        Self.memoryCache.removeAllObjects()
+        guard let dir = Self.diskDirectory else { return }
+        try? FileManager.default.removeItem(at: dir)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    }
+
+    private static func storeInMemory(_ image: UIImage, for key: URL) {
+        let cost = Int(image.size.width * image.size.height * image.scale * image.scale * 4)
+        memoryCache.setObject(image, forKey: key as NSURL, cost: cost)
+    }
+
+    private static func diskFileURL(for key: URL) -> URL? {
+        guard let dir = diskDirectory else { return nil }
+        let digest = SHA256.hash(data: Data(key.absoluteString.utf8))
+        let hex = digest.map { String(format: "%02x", $0) }.joined()
+        return dir.appendingPathComponent(hex).appendingPathExtension("img")
+    }
+
+    private static func loadFromDisk(key: URL, maxPixels: Int) async -> UIImage? {
+        guard let fileURL = diskFileURL(for: key),
+              let data = try? Data(contentsOf: fileURL),
+              !data.isEmpty else { return nil }
+        return await decode(data: data, maxPixels: maxPixels)
+    }
+
+    private static func fetchAndDecode(_ url: URL, maxPixels: Int, cacheKey: URL) async -> UIImage? {
         var request = URLRequest(url: url, timeoutInterval: 15)
         request.cachePolicy = .returnCacheDataElseLoad
         guard let (data, response) = try? await URLSession.shared.data(for: request),
               let http = response as? HTTPURLResponse,
               (200..<300).contains(http.statusCode),
-              let source = CGImageSourceCreateWithData(data as CFData, nil) else {
+              !data.isEmpty else {
             return nil
+        }
+        if let fileURL = diskFileURL(for: cacheKey) {
+            try? data.write(to: fileURL, options: .atomic)
+        }
+        return await decode(data: data, maxPixels: maxPixels)
+    }
+
+    private static func decode(data: Data, maxPixels: Int) async -> UIImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else {
+            return UIImage(data: data)
         }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -112,6 +177,24 @@ actor ArtworkImageCache {
         }
         // Pre-decompress into a GPU-ready bitmap off the main thread to eliminate scroll-in hitches.
         return await decoded.byPreparingForDisplay() ?? decoded
+    }
+
+    private static func pruneDiskCacheIfNeeded() {
+        guard let dir = diskDirectory,
+              let files = try? FileManager.default.contentsOfDirectory(
+                  at: dir,
+                  includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey],
+                  options: .skipsHiddenFiles
+              ),
+              files.count > 420 else { return }
+        let sorted = files.sorted { lhs, rhs in
+            let d1 = (try? lhs.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            let d2 = (try? rhs.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            return d1 < d2
+        }
+        for stale in sorted.prefix(files.count - 320) {
+            try? FileManager.default.removeItem(at: stale)
+        }
     }
 }
 

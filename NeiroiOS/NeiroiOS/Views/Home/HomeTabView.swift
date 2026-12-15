@@ -98,6 +98,25 @@ struct HomeTabView: View {
 
             Spacer(minLength: 8)
 
+            if isWide && player.current != nil {
+                Button {
+                    withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
+                        coordinator.showDuoSidePanel.toggle()
+                    }
+                } label: {
+                    Image(systemName: "sidebar.right")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(coordinator.showDuoSidePanel ? theme.onAccent : .primary)
+                        .frame(width: 36, height: 36)
+                        .background(
+                            coordinator.showDuoSidePanel ? AnyShapeStyle(theme.accent) : AnyShapeStyle(.secondary.opacity(0.14)),
+                            in: Circle()
+                        )
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Side Lyrics Panel")
+            }
+
             Button {
                 coordinator.showSettings = true
             } label: {

@@ -5,11 +5,17 @@ struct SettingsSheet: View {
     @Environment(AccountStore.self) private var account
     @Environment(PlayerEngine.self) private var player
     @Environment(LyricsStore.self) private var lyrics
+    @Environment(DownloadStore.self) private var downloads
     @Environment(ThemeStore.self) private var theme
     @Environment(AppCoordinator.self) private var coordinator
     @Environment(\.dismiss) private var dismiss
 
     @State private var clearedNotice = false
+    @State private var clearedArtworkNotice = false
+    @State private var showEqualizer = false
+    @State private var showOpenLinkAlert = false
+    @State private var linkInput = ""
+    @State private var linkStatusMessage: String?
 
     private let selectablePresets: [ThemePreset] = [
         .appleRed, .moonGold, .coralOrange, .oceanBlue, .irisPurple, .emeraldGreen, .sakuraPink,
@@ -19,6 +25,7 @@ struct SettingsSheet: View {
         @Bindable var player = player
         @Bindable var lyrics = lyrics
         @Bindable var theme = theme
+        @Bindable var coordinator = coordinator
 
         NavigationStack {
             Form {
@@ -115,6 +122,8 @@ struct SettingsSheet: View {
                     }
 
                     ColorPicker("Custom Color", selection: $theme.customColor, supportsOpacity: false)
+
+                    Toggle("Unfolded Side Lyrics Panel", isOn: $coordinator.showDuoSidePanel)
                 }
 
                 Section("Lyrics") {
@@ -190,6 +199,27 @@ struct SettingsSheet: View {
                         }
                     }
 
+                    Picker("Playback Speed", selection: $player.playbackSpeed) {
+                        ForEach(PlayerEngine.speedOptions, id: \.self) { speed in
+                            Text(EqualizerSheet.formatSpeed(speed)).tag(speed)
+                        }
+                    }
+
+                    Button {
+                        showEqualizer = true
+                    } label: {
+                        HStack {
+                            Text("Equalizer")
+                                .foregroundStyle(.primary)
+                            Spacer()
+                            Text(player.eqPreset.displayName)
+                                .foregroundStyle(player.isEQActive ? AnyShapeStyle(theme.accent) : AnyShapeStyle(.secondary))
+                            Image(systemName: "chevron.right")
+                                .font(.caption)
+                                .foregroundStyle(.tertiary)
+                        }
+                    }
+
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
                             Text("Crossfade")
@@ -209,6 +239,44 @@ struct SettingsSheet: View {
                     Text(player.audioQuality.detailDescription)
                 }
 
+                Section("Storage & Links") {
+                    LabeledContent("Offline Downloads") {
+                        Text(downloads.downloads.isEmpty ? "0" : "\(downloads.downloads.count) · \(downloads.formattedTotalSize)")
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                    }
+
+                    Button {
+                        Task {
+                            await ArtworkImageCache.shared.clearDiskCache()
+                            clearedArtworkNotice = true
+                        }
+                    } label: {
+                        HStack {
+                            Text("Clear Artwork Cache")
+                            Spacer()
+                            if clearedArtworkNotice {
+                                Text("Cleared")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+
+                    Button {
+                        linkInput = UIPasteboard.general.string ?? ""
+                        showOpenLinkAlert = true
+                    } label: {
+                        Label("Open YouTube / YTM Link", systemImage: "link")
+                    }
+
+                    if let linkStatusMessage {
+                        Text(linkStatusMessage)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
                 Section("About") {
                     LabeledContent("App", value: "Neiro for iOS")
                     LabeledContent("Engine", value: "YTMKit (Swift 6)")
@@ -219,6 +287,31 @@ struct SettingsSheet: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
+                }
+            }
+            .sheet(isPresented: $showEqualizer) {
+                EqualizerSheet()
+                    .environment(player)
+                    .environment(theme)
+                    .tint(theme.accent)
+            }
+            .alert("Open YouTube / YTM Link", isPresented: $showOpenLinkAlert) {
+                TextField("https://music.youtube.com/...", text: $linkInput)
+                Button("Cancel", role: .cancel) {}
+                Button("Open") {
+                    let raw = linkInput
+                    Task {
+                        do {
+                            let ok = try await NeiroLinkHandler.openText(raw, ytm: player.ytm, player: player, coordinator: coordinator)
+                            if ok {
+                                dismiss()
+                            } else {
+                                linkStatusMessage = String(localized: "Unrecognized YouTube link.")
+                            }
+                        } catch {
+                            linkStatusMessage = error.localizedDescription
+                        }
+                    }
                 }
             }
         }

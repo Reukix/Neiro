@@ -11,6 +11,7 @@ struct TrackRowView: View {
 
     @Environment(PlayerEngine.self) private var player
     @Environment(AccountStore.self) private var account
+    @Environment(DownloadStore.self) private var downloads
     @Environment(AppCoordinator.self) private var coordinator
     @Environment(ThemeStore.self) private var theme
 
@@ -62,6 +63,15 @@ struct TrackRowView: View {
                 }
 
                 Spacer(minLength: 8)
+
+                if downloads.isDownloaded(track.videoID) {
+                    Image(systemName: "arrow.down.circle.fill")
+                        .font(.caption2)
+                        .foregroundStyle(theme.accent)
+                } else if downloads.isDownloading(track.videoID) {
+                    ProgressView()
+                        .controlSize(.mini)
+                }
 
                 if let duration = track.duration, duration > 0 {
                     Text(NeiroTheme.formatTime(duration))
@@ -117,6 +127,26 @@ struct TrackRowView: View {
             player.startRadio(from: track)
         } label: {
             Label("Start Radio", systemImage: "dot.radiowaves.left.and.right")
+        }
+
+        if downloads.isDownloaded(track.videoID) {
+            Button(role: .destructive) {
+                downloads.removeDownload(track.videoID)
+            } label: {
+                Label("Remove Download", systemImage: "trash")
+            }
+        } else if let progress = downloads.activeProgress[track.videoID] {
+            Button {
+                downloads.cancelDownload(track.videoID)
+            } label: {
+                Label("Downloading \(Int(progress * 100))% (Cancel)", systemImage: "xmark.circle")
+            }
+        } else {
+            Button {
+                downloads.download(track)
+            } label: {
+                Label("Download Offline", systemImage: "arrow.down.circle")
+            }
         }
 
         if account.isSignedIn {

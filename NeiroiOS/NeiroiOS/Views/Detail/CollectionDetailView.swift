@@ -10,8 +10,10 @@ struct CollectionDetailView: View {
     let onNavigate: (NavigationRoute) -> Void
 
     @Environment(PlayerEngine.self) private var player
+    @Environment(DownloadStore.self) private var downloads
     @Environment(ThemeStore.self) private var theme
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.dismiss) private var dismiss
 
     @State private var page: CollectionPage?
     @State private var tracks: [Track] = []
@@ -21,6 +23,9 @@ struct CollectionDetailView: View {
     @State private var errorMessage: String?
     @State private var headerState = ScrollHeaderState()
     @State private var containerSize: CGSize = CGSize(width: 393, height: 844)
+    @State private var showEditPlaylist = false
+    @State private var editedTitle: String?
+    @State private var editedDescription: String?
 
     private var isWide: Bool {
         DuoLayout.isWide(width: containerSize.width, horizontalSizeClass: horizontalSizeClass)
@@ -57,12 +62,56 @@ struct CollectionDetailView: View {
         .toolbar {
             ToolbarItem(placement: .principal) {
                 ScrollRevealNavTitle(
-                    title: page?.title ?? initialTitle ?? "",
+                    title: editedTitle ?? page?.title ?? initialTitle ?? "",
                     state: headerState,
                     artworkSize: artworkSize,
                     topGap: artworkTopGap,
                     isWide: isWide
                 )
+            }
+            if let page {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        if !tracks.isEmpty {
+                            Button {
+                                downloads.downloadAll(tracks)
+                            } label: {
+                                Label("Download All", systemImage: "arrow.down.circle")
+                            }
+                        }
+
+                        if page.isEditable {
+                            Button {
+                                showEditPlaylist = true
+                            } label: {
+                                Label("Edit Playlist", systemImage: "pencil")
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                    .accessibilityLabel("More Options")
+                }
+            }
+        }
+        .sheet(isPresented: $showEditPlaylist) {
+            if let page {
+                PlaylistEditSheet(
+                    browseID: browseID,
+                    ytm: ytm,
+                    initialTitle: editedTitle ?? page.title,
+                    initialDescription: editedDescription ?? page.description ?? "",
+                    initialTracks: tracks,
+                    onSaved: { newTitle, newDesc, reordered in
+                        editedTitle = newTitle
+                        editedDescription = newDesc
+                        tracks = reordered
+                    },
+                    onDeleted: {
+                        dismiss()
+                    }
+                )
+                .tint(theme.accent)
             }
         }
         .task {
@@ -160,7 +209,7 @@ struct CollectionDetailView: View {
             .shadow(color: .black.opacity(0.26), radius: 18, y: 10)
 
             VStack(alignment: .leading, spacing: 10) {
-                Text(page.title)
+                Text(editedTitle ?? page.title)
                     .font(.largeTitle.bold())
                     .lineLimit(2)
 
@@ -188,7 +237,8 @@ struct CollectionDetailView: View {
                         .foregroundStyle(.secondary)
                 }
 
-                if let desc = page.description, !desc.isEmpty {
+                let activeDesc = editedDescription ?? page.description
+                if let desc = activeDesc, !desc.isEmpty {
                     Text(desc)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -231,7 +281,7 @@ struct CollectionDetailView: View {
                 .frame(height: artworkTopGap + artworkSize)
 
             VStack(spacing: 5) {
-                Text(page.title)
+                Text(editedTitle ?? page.title)
                     .font(.title2.bold())
                     .multilineTextAlignment(.center)
 
@@ -260,7 +310,8 @@ struct CollectionDetailView: View {
                         .multilineTextAlignment(.center)
                 }
 
-                if let desc = page.description, !desc.isEmpty {
+                let activeDesc = editedDescription ?? page.description
+                if let desc = activeDesc, !desc.isEmpty {
                     Text(desc)
                         .font(.footnote)
                         .foregroundStyle(.secondary)

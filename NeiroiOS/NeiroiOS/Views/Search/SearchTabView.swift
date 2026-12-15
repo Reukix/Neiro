@@ -18,8 +18,16 @@ struct SearchTabView: View {
     @State private var continuation: String?
     @State private var isSearching = false
     @State private var isLoadingMore = false
+    @State private var isOpeningLink = false
+    @State private var linkErrorMessage: String?
     @State private var errorMessage: String?
     @State private var suggestTask: Task<Void, Never>?
+
+    private var detectedYouTubeLink: YouTubeLink? {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        return YouTubeLink(trimmed)
+    }
 
     var body: some View {
         Group {
@@ -30,9 +38,21 @@ struct SearchTabView: View {
             }
         }
         .navigationTitle("Search")
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Songs, artists, albums")
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Songs, artists, albums, or YouTube links")
         .onSubmit(of: .search) {
-            runSearch(query, filter: filter)
+            if let link = detectedYouTubeLink {
+                openDirectLink(link)
+            } else {
+                runSearch(query, filter: filter)
+            }
+        }
+        .alert("Couldn't Open Link", isPresented: Binding(
+            get: { linkErrorMessage != nil },
+            set: { if !$0 { linkErrorMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) { linkErrorMessage = nil }
+        } message: {
+            Text(linkErrorMessage ?? "")
         }
         .onChange(of: query) { _, newValue in
             let trimmed = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -52,7 +72,40 @@ struct SearchTabView: View {
 
     @ViewBuilder
     private var suggestionsOrHistoryView: some View {
-        if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let suggestions {
+        if let link = detectedYouTubeLink {
+            List {
+                Section("YouTube Link Detected") {
+                    Button {
+                        openDirectLink(link)
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "link.circle.fill")
+                                .font(.title2)
+                                .foregroundStyle(theme.accent)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Open in Neiro")
+                                    .font(.headline)
+                                    .foregroundStyle(.primary)
+                                Text(query.trimmingCharacters(in: .whitespacesAndNewlines))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                            Spacer()
+                            if isOpeningLink {
+                                ProgressView()
+                            } else {
+                                Image(systemName: "arrow.up.right")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .disabled(isOpeningLink)
+                }
+            }
+            .listStyle(.insetGrouped)
+        } else if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let suggestions {
             List {
                 if !suggestions.queries.isEmpty {
                     Section("Suggestions") {
@@ -276,6 +329,22 @@ struct SearchTabView: View {
         case .button(let button):
             Button(button.title) {
                 onNavigate(.browse(browseID: button.browseID, params: button.params, title: button.title))
+            }
+        }
+    }
+
+    private func openDirectLink(_ link: YouTubeLink) {
+        guard !isOpeningLink else { return }
+        isOpeningLink = true
+        linkErrorMessage = nil
+        let raw = query
+        Task {
+            defer { isOpeningLink = false }
+            do {
+                _ = try await NeiroLinkHandler.openText(raw, ytm: ytm, player: player, coordinator: coordinator)
+                query = ""
+            } catch {
+                linkErrorMessage = error.localizedDescription
             }
         }
     }

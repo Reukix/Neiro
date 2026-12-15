@@ -91,6 +91,7 @@ final class NowPlayingBridge {
         isLive: Bool,
         position: TimeInterval,
         duration: TimeInterval,
+        playbackSpeed: Float = 1.0,
         isLiked: Bool,
         artistOverride: String? = nil
     ) {
@@ -109,7 +110,8 @@ final class NowPlayingBridge {
             MPMediaItemPropertyArtist: artistOverride ?? item.artist,
             MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
             MPNowPlayingInfoPropertyIsLiveStream: isLive,
-            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0,
+            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? Double(playbackSpeed) : 0.0,
+            MPNowPlayingInfoPropertyDefaultPlaybackRate: Double(playbackSpeed),
             MPNowPlayingInfoPropertyElapsedPlaybackTime: position,
         ]
         if artistOverride != nil {
@@ -137,8 +139,7 @@ final class NowPlayingBridge {
             cachedArtwork = nil
             guard let url = item.artworkURL else { return }
             artworkTask = Task { [weak self] in
-                guard let (data, _) = try? await URLSession.shared.data(from: url),
-                      let image = UIImage(data: data),
+                guard let image = await ArtworkImageCache.shared.image(for: url, pixels: 544),
                       !Task.isCancelled else { return }
                 let artwork = Self.makeArtwork(image)
                 guard let self, self.artworkURL == url else { return }

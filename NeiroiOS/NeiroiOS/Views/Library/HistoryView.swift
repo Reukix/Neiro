@@ -8,8 +8,25 @@ struct HistoryView: View {
     @Environment(PlayerEngine.self) private var player
 
     @State private var sections: [HistorySection] = []
+    @State private var filterText = ""
     @State private var isLoading = true
     @State private var errorMessage: String?
+
+    private var filteredSections: [HistorySection] {
+        let query = filterText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return sections }
+        return sections.compactMap { section in
+            let matches = section.items.filter { entry in
+                entry.track.title.localizedCaseInsensitiveContains(query)
+                    || entry.track.artists.contains { $0.name.localizedCaseInsensitiveContains(query) }
+                    || (entry.track.album?.name.localizedCaseInsensitiveContains(query) ?? false)
+            }
+            guard !matches.isEmpty else { return nil }
+            var copy = section
+            copy.items = matches
+            return copy
+        }
+    }
 
     var body: some View {
         Group {
@@ -29,7 +46,7 @@ struct HistoryView: View {
                 ContentUnavailableView("No History", systemImage: "clock")
             } else {
                 List {
-                    ForEach(sections) { section in
+                    ForEach(filteredSections) { section in
                         Section(section.title) {
                             let tracks = section.items.map(\.track)
                             ForEach(Array(section.items.enumerated()), id: \.element.id) { idx, entry in
@@ -59,6 +76,7 @@ struct HistoryView: View {
             }
         }
         .navigationTitle("History")
+        .searchable(text: $filterText, prompt: "Filter history")
         .task {
             await load()
         }
