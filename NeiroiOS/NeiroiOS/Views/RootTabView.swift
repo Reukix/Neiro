@@ -24,6 +24,7 @@ struct RootTabView: View {
                 .environment(coordinator)
                 .environment(theme)
                 .tint(theme.accent)
+                .presentationBackground(.clear)
         }
         .sheet(isPresented: $coordinator.showSignIn) {
             SignInSheet { cookies in

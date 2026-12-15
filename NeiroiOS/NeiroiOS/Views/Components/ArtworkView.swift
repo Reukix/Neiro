@@ -103,24 +103,25 @@ struct ArtworkView: View {
         let upgraded = url?.upgradedArtworkURL(pixels: pixelSize)
         let displayed = (loadedKey == upgraded ? loadedImage : nil) ?? upgraded.flatMap(ArtworkImageCache.cachedImage)
 
-        Group {
-            if let displayed {
-                Image(uiImage: displayed)
-                    .resizable()
-                    .interpolation(.high)
-                    .scaledToFill()
-            } else {
-                Rectangle()
-                    .fill(.quaternary)
-                    .overlay {
-                        Image(systemName: isCircular ? "person.fill" : "music.note")
-                            .font(.title3)
-                            .foregroundStyle(.tertiary)
-                    }
+        Color.clear
+            .overlay {
+                if let displayed {
+                    Image(uiImage: displayed)
+                        .resizable()
+                        .interpolation(.high)
+                        .scaledToFill()
+                } else {
+                    Rectangle()
+                        .fill(.quaternary)
+                        .overlay {
+                            Image(systemName: isCircular ? "person.fill" : "music.note")
+                                .font(.title3)
+                                .foregroundStyle(.tertiary)
+                        }
+                }
             }
-        }
-        .clipped()
-        .clipShape(isCircular ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)))
+            .clipped()
+            .clipShape(isCircular ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)))
         .task(id: upgraded) {
             guard let rawURL = url, let targetKey = upgraded else {
                 loadedImage = nil

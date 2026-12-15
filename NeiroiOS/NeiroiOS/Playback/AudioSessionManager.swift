@@ -1,20 +1,22 @@
 import AVFoundation
 import Foundation
 
-/// Manages iOS `AVAudioSession` for background audio playback, phone-call/Siri interruptions,
-/// and headphone disconnect pauses.
+/// Manages iOS `AVAudioSession` for background playback, AirPlay 2 (`longFormAudio`), phone/Siri
+/// interruptions, and audio route changes without breaking playback when switching AirPlay devices.
 @MainActor
 final class AudioSessionManager {
     private var interruptionObserver: NSObjectProtocol?
     private var routeObserver: NSObjectProtocol?
+    private var resetObserver: NSObjectProtocol?
     private var wasPlayingBeforeInterruption = false
 
     func configure(
         isPlaying: @escaping @MainActor () -> Bool,
         pause: @escaping @MainActor () -> Void,
-        resume: @escaping @MainActor () -> Void
+        resume: @escaping @MainActor () -> Void,
+        onRouteChanged: @escaping @MainActor () -> Void
     ) {
-        activate()
+        activate(forceCategory: true)
 
         interruptionObserver = NotificationCenter.default.addObserver(
             forName: AVAudioSession.interruptionNotification,
@@ -49,20 +51,64 @@ final class AudioSessionManager {
             forName: AVAudioSession.routeChangeNotification,
             object: AVAudioSession.sharedInstance(),
             queue: .main
-        ) { notification in
+        ) { [weak self] notification in
             let reasonRaw = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+            let previousRoute = notification.userInfo?[AVAudioSessionRouteChangePreviousRouteKey]
+                as? AVAudioSessionRouteDescription
+            let previousPorts = previousRoute?.outputs.map(\.portType) ?? []
             MainActor.assumeIsolated {
-                guard let reasonRaw,
-                      let reason = AVAudioSession.RouteChangeReason(rawValue: reasonRaw),
-                      reason == .oldDeviceUnavailable else { return }
-                pause()
+                guard let self, let reasonRaw,
+                      let reason = AVAudioSession.RouteChangeReason(rawValue: reasonRaw) else { return }
+                switch reason {
+                case .oldDeviceUnavailable:
+                    // Pause only when headphones/Bluetooth disconnect and fall back to the built-in speaker.
+                    let currentPorts = AVAudioSession.sharedInstance().currentRoute.outputs.map(\.portType)
+                    let fellBackToSpeaker = currentPorts.contains(.builtInSpeaker)
+                    let headphonePorts: Set<AVAudioSession.Port> = [
+                        .headphones, .bluetoothA2DP, .bluetoothLE, .bluetoothHFP, .usbAudio,
+                    ]
+                    if fellBackToSpeaker && previousPorts.contains(where: { headphonePorts.contains($0) }) {
+                        pause()
+                    } else {
+                        onRouteChanged()
+                    }
+                case .newDeviceAvailable, .override, .routeConfigurationChange:
+                    // Do not call setCategory mid-transition, which can disrupt AirPlay 2 handshakes.
+                    onRouteChanged()
+                case .categoryChange:
+                    if isPlaying() && AVAudioSession.sharedInstance().category != .playback {
+                        self.activate(forceCategory: true)
+                    }
+                    onRouteChanged()
+                default:
+                    break
+                }
+            }
+        }
+
+        resetObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.mediaServicesWereResetNotification,
+            object: AVAudioSession.sharedInstance(),
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.activate(forceCategory: true)
+                onRouteChanged()
             }
         }
     }
 
-    func activate() {
+    /// Configures `.playback` with Apple's AirPlay 2 `.longFormAudio` policy (note: `.allowAirPlay` and
+    /// `.allowBluetoothA2DP` are invalid on `.playback` and would fail with `Error -50`).
+    func activate(forceCategory: Bool = false) {
         let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playback, mode: .default, options: [.allowAirPlay, .allowBluetoothA2DP])
+        if forceCategory || session.category != .playback || session.routeSharingPolicy != .longFormAudio {
+            do {
+                try session.setCategory(.playback, mode: .default, policy: .longFormAudio, options: [])
+            } catch {
+                try? session.setCategory(.playback, mode: .default)
+            }
+        }
         try? session.setActive(true)
     }
 }

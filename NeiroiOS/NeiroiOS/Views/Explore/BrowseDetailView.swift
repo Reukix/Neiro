@@ -43,6 +43,7 @@ struct BrowseDetailView: View {
         }
         .navigationTitle(page?.title ?? initialTitle ?? "")
         .navigationBarTitleDisplayMode(.large)
+        .toolbarVisibility(.visible, for: .navigationBar)
         .task {
             await load()
         }

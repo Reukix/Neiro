@@ -1,15 +1,30 @@
 import AVKit
 import SwiftUI
+import UIKit
 import YTMKit
 
 /// Immersive full-screen Now Playing sheet with ambient artwork color backdrop, interactive
-/// scrubber, synced bilingual lyrics mode, Up Next queue, AirPlay picker, and sleep timer.
+/// swipe-down dismissal, swipe-up lyrics gesture, scrubber, synced bilingual lyrics mode,
+/// Up Next queue, AirPlay picker, and sleep timer.
 struct NowPlayingSheet: View {
     enum PanelMode: String, CaseIterable {
         case artwork
         case lyrics
         case queue
     }
+
+    private enum VerticalDragLock {
+        case dismiss
+        case openLyrics
+        case collapsePanel
+        case ignored
+    }
+
+    private static let dismissDistanceThreshold: CGFloat = 105
+    private static let dismissVelocityThreshold: CGFloat = 240
+    private static let swipeUpThreshold: CGFloat = 52
+    private static let swipeUpVelocityThreshold: CGFloat = 130
+    private static let collapsePanelThreshold: CGFloat = 48
 
     @Environment(PlayerEngine.self) private var player
     @Environment(AccountStore.self) private var account
@@ -22,33 +37,60 @@ struct NowPlayingSheet: View {
     @State private var backdropColor = Color(red: 0.14, green: 0.13, blue: 0.18)
     @State private var isScrubbing = false
     @State private var scrubValue: TimeInterval = 0
+    @State private var sheetHeight: CGFloat = 844
+    @State private var dragOffset: CGFloat = 0
+    @State private var upwardPull: CGFloat = 0
+    @State private var panelCollapsePull: CGFloat = 0
+    @State private var dragLock: VerticalDragLock?
+    @State private var hasTriggeredUpHaptic = false
+    @State private var isDismissing = false
+
+    private var sheetCornerRadius: CGFloat {
+        guard dragOffset > 0 else { return 0 }
+        return min(dragOffset * 0.45, 44)
+    }
+
+    private var sheetScale: CGFloat {
+        guard dragOffset > 0 else { return 1 }
+        return max(0.94, 1 - (dragOffset / max(sheetHeight, 600)) * 0.06)
+    }
+
+    private var dismissScrimOpacity: Double {
+        guard dragOffset > 0 else { return 0 }
+        let progress = min(Double(dragOffset / max(sheetHeight * 0.65, 360)), 1)
+        return max(0, 0.42 * (1 - progress))
+    }
 
     var body: some View {
         ZStack {
-            LinearGradient(
-                colors: [backdropColor, NeiroTheme.deepBackdrop],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            .ignoresSafeArea()
-            .animation(.easeInOut(duration: 0.6), value: backdropColor)
+            Color.black
+                .opacity(dismissScrimOpacity)
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
 
             VStack(spacing: 0) {
                 topBar
 
                 if let song = player.current {
-                    switch mode {
-                    case .artwork:
-                        artworkView(song: song)
-                    case .lyrics:
-                        VStack(spacing: 0) {
-                            compactHeader(song: song)
-                            LyricsView()
-                        }
-                    case .queue:
-                        VStack(spacing: 0) {
-                            compactHeader(song: song)
-                            QueueSheetView()
+                    Group {
+                        switch mode {
+                        case .artwork:
+                            artworkView(song: song)
+                                .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                        case .lyrics:
+                            VStack(spacing: 0) {
+                                compactHeader(song: song)
+                                LyricsView()
+                            }
+                            .offset(y: min(panelCollapsePull * 0.35, 36))
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                        case .queue:
+                            VStack(spacing: 0) {
+                                compactHeader(song: song)
+                                QueueSheetView()
+                            }
+                            .offset(y: min(panelCollapsePull * 0.35, 36))
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
                         }
                     }
 
@@ -65,8 +107,43 @@ struct NowPlayingSheet: View {
                     Spacer()
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .foregroundStyle(.white)
-            .preferredColorScheme(.dark)
+            .background {
+                UnevenRoundedRectangle(
+                    topLeadingRadius: sheetCornerRadius,
+                    bottomLeadingRadius: 0,
+                    bottomTrailingRadius: 0,
+                    topTrailingRadius: sheetCornerRadius,
+                    style: .continuous
+                )
+                .fill(
+                    LinearGradient(
+                        colors: [backdropColor, NeiroTheme.deepBackdrop],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+                .ignoresSafeArea()
+                .animation(.easeInOut(duration: 0.6), value: backdropColor)
+            }
+            .shadow(color: .black.opacity(dragOffset > 0 ? 0.45 : 0), radius: 24, y: -6)
+            .scaleEffect(sheetScale, anchor: .bottom)
+            .offset(y: dragOffset)
+        }
+        .preferredColorScheme(.dark)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+            if height > 0 {
+                sheetHeight = height
+            }
+        }
+        .onAppear {
+            isDismissing = false
+            dragOffset = 0
+            upwardPull = 0
+            panelCollapsePull = 0
+            dragLock = nil
+            hasTriggeredUpHaptic = false
         }
         .task(id: player.current?.artworkURL) {
             backdropColor = await NeiroTheme.dominantColor(from: player.current?.artworkURL)
@@ -108,6 +185,8 @@ struct NowPlayingSheet: View {
         .padding(.horizontal, 20)
         .padding(.top, 8)
         .padding(.bottom, 6)
+        .contentShape(Rectangle())
+        .simultaneousGesture(dismissOnlyVerticalGesture)
     }
 
     private func artworkView(song: QueueItem) -> some View {
@@ -173,22 +252,58 @@ struct NowPlayingSheet: View {
             .padding(.horizontal, 24)
             Spacer(minLength: 8)
         }
+        .offset(y: -min(upwardPull * 0.28, 34))
+        .overlay(alignment: .bottom) {
+            if upwardPull > 6 {
+                let ready = upwardPull >= Self.swipeUpThreshold
+                HStack(spacing: 5) {
+                    Image(systemName: "chevron.up")
+                        .font(.caption.weight(.bold))
+                    Text("Lyrics")
+                        .font(.caption.weight(.semibold))
+                }
+                .foregroundStyle(ready ? theme.onAccent : .white.opacity(0.92))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(
+                    ready ? AnyShapeStyle(theme.accent) : AnyShapeStyle(.white.opacity(0.18)),
+                    in: Capsule()
+                )
+                .opacity(min(Double(upwardPull) / 36.0, 1.0))
+                .offset(y: -min(upwardPull * 0.22, 18))
+                .animation(.easeOut(duration: 0.14), value: ready)
+                .allowsHitTesting(false)
+            }
+        }
+        .contentShape(Rectangle())
+        .simultaneousGesture(artworkVerticalGesture)
     }
 
     private func compactHeader(song: QueueItem) -> some View {
         HStack(spacing: 12) {
-            ArtworkView(url: song.smallArtworkURL ?? song.artworkURL, cornerRadius: 8)
-                .frame(width: 46, height: 46)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(song.title)
-                    .font(.subheadline.weight(.semibold))
-                    .lineLimit(1)
-                Text(song.artist)
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.7))
-                    .lineLimit(1)
+            Button {
+                withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) {
+                    mode = .artwork
+                }
+            } label: {
+                HStack(spacing: 12) {
+                    ArtworkView(url: song.smallArtworkURL ?? song.artworkURL, cornerRadius: 8)
+                        .frame(width: 46, height: 46)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(song.title)
+                            .font(.subheadline.weight(.semibold))
+                            .lineLimit(1)
+                        Text(song.artist)
+                            .font(.caption)
+                            .foregroundStyle(.white.opacity(0.7))
+                            .lineLimit(1)
+                    }
+                    Spacer()
+                }
+                .contentShape(Rectangle())
             }
-            Spacer()
+            .buttonStyle(.plain)
+
             if account.isSignedIn {
                 let liked = account.isLiked(song.videoID)
                 Button {
@@ -206,6 +321,8 @@ struct NowPlayingSheet: View {
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 8)
+        .contentShape(Rectangle())
+        .simultaneousGesture(collapsePanelGesture)
     }
 
     private func controlsBlock(song: QueueItem) -> some View {
@@ -314,6 +431,9 @@ struct NowPlayingSheet: View {
                 .buttonStyle(.plain)
             }
             .padding(.bottom, 6)
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+            .simultaneousGesture(artworkVerticalGesture)
         }
     }
 
@@ -336,12 +456,15 @@ struct NowPlayingSheet: View {
             .buttonStyle(.plain)
         }
         .padding(.vertical, 10)
+        .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
+        .simultaneousGesture(collapsePanelGesture)
     }
 
     private var bottomModeBar: some View {
         HStack {
             Button {
-                withAnimation(.easeInOut(duration: 0.2)) {
+                withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) {
                     mode = mode == .lyrics ? .artwork : .lyrics
                 }
             } label: {
@@ -362,7 +485,7 @@ struct NowPlayingSheet: View {
             Spacer()
 
             Button {
-                withAnimation(.easeInOut(duration: 0.2)) {
+                withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) {
                     mode = mode == .queue ? .artwork : .queue
                 }
             } label: {
@@ -378,6 +501,200 @@ struct NowPlayingSheet: View {
         .padding(.horizontal, 36)
         .padding(.top, 6)
         .padding(.bottom, 12)
+        .contentShape(Rectangle())
+        .simultaneousGesture(bottomBarVerticalGesture)
+    }
+
+    // MARK: - Interactive Vertical Gestures
+
+    /// Bottom bar supports swipe-up to open lyrics / swipe-down to dismiss in artwork mode,
+    /// and swipe-down to collapse back to artwork when viewing lyrics or queue.
+    private var bottomBarVerticalGesture: some Gesture {
+        DragGesture(minimumDistance: 12, coordinateSpace: .global)
+            .onChanged { value in
+                if mode == .artwork {
+                    handleArtworkDragChanged(value)
+                } else {
+                    handleCollapseDragChanged(value)
+                }
+            }
+            .onEnded { value in
+                if mode == .artwork {
+                    handleArtworkDragEnded(value)
+                } else {
+                    handleCollapseDragEnded(value)
+                }
+            }
+    }
+
+    /// Supports both swipe-down to return Home and swipe-up to open synced lyrics from the main artwork view.
+    private var artworkVerticalGesture: some Gesture {
+        DragGesture(minimumDistance: 12, coordinateSpace: .global)
+            .onChanged(handleArtworkDragChanged)
+            .onEnded(handleArtworkDragEnded)
+    }
+
+    private func handleArtworkDragChanged(_ value: DragGesture.Value) {
+        guard !isScrubbing, !isDismissing else { return }
+        let tx = value.translation.width
+        let ty = value.translation.height
+
+        if dragLock == nil {
+            guard hypot(tx, ty) >= 12 else { return }
+            if abs(tx) > abs(ty) * 0.85 {
+                dragLock = .ignored
+            } else if ty > 0 {
+                dragLock = .dismiss
+            } else {
+                dragLock = .openLyrics
+            }
+        }
+
+        switch dragLock {
+        case .dismiss:
+            dragOffset = max(0, ty)
+            upwardPull = 0
+        case .openLyrics:
+            dragOffset = 0
+            let pull = max(0, -ty)
+            upwardPull = min(pull, 140)
+            if pull >= Self.swipeUpThreshold && !hasTriggeredUpHaptic {
+                hasTriggeredUpHaptic = true
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            }
+        case .collapsePanel, .ignored, .none:
+            break
+        }
+    }
+
+    private func handleArtworkDragEnded(_ value: DragGesture.Value) {
+        let lock = dragLock
+        dragLock = nil
+        hasTriggeredUpHaptic = false
+
+        switch lock {
+        case .dismiss:
+            if value.translation.height > Self.dismissDistanceThreshold ||
+                value.predictedEndTranslation.height > Self.dismissVelocityThreshold {
+                finishInteractiveDismiss()
+            } else {
+                withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
+                    dragOffset = 0
+                }
+            }
+        case .openLyrics:
+            if value.translation.height < -Self.swipeUpThreshold ||
+                value.predictedEndTranslation.height < -Self.swipeUpVelocityThreshold {
+                withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) {
+                    mode = .lyrics
+                    upwardPull = 0
+                }
+            } else {
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.84)) {
+                    upwardPull = 0
+                }
+            }
+        case .collapsePanel, .ignored, .none:
+            break
+        }
+    }
+
+    /// Always allows dragging down from the top bar / grabber to dismiss the sheet back to Home.
+    private var dismissOnlyVerticalGesture: some Gesture {
+        DragGesture(minimumDistance: 10, coordinateSpace: .global)
+            .onChanged { value in
+                guard !isDismissing else { return }
+                let tx = value.translation.width
+                let ty = value.translation.height
+
+                if dragLock == nil {
+                    guard hypot(tx, ty) >= 10 else { return }
+                    if abs(tx) > abs(ty) * 0.9 || ty < 0 {
+                        dragLock = .ignored
+                    } else {
+                        dragLock = .dismiss
+                    }
+                }
+
+                if dragLock == .dismiss {
+                    dragOffset = max(0, ty)
+                }
+            }
+            .onEnded { value in
+                let lock = dragLock
+                dragLock = nil
+                guard lock == .dismiss else { return }
+                if value.translation.height > Self.dismissDistanceThreshold ||
+                    value.predictedEndTranslation.height > Self.dismissVelocityThreshold {
+                    finishInteractiveDismiss()
+                } else {
+                    withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
+                        dragOffset = 0
+                    }
+                }
+            }
+    }
+
+    /// Allows swiping down on the compact song header or bottom controls in lyrics/queue mode to return to artwork.
+    private var collapsePanelGesture: some Gesture {
+        DragGesture(minimumDistance: 12, coordinateSpace: .global)
+            .onChanged(handleCollapseDragChanged)
+            .onEnded(handleCollapseDragEnded)
+    }
+
+    private func handleCollapseDragChanged(_ value: DragGesture.Value) {
+        guard !isDismissing else { return }
+        let tx = value.translation.width
+        let ty = value.translation.height
+
+        if dragLock == nil {
+            guard hypot(tx, ty) >= 12 else { return }
+            if abs(tx) > abs(ty) * 0.85 || ty < 0 {
+                dragLock = .ignored
+            } else {
+                dragLock = .collapsePanel
+            }
+        }
+
+        if dragLock == .collapsePanel {
+            panelCollapsePull = max(0, ty)
+        }
+    }
+
+    private func handleCollapseDragEnded(_ value: DragGesture.Value) {
+        let lock = dragLock
+        dragLock = nil
+        guard lock == .collapsePanel else { return }
+        if value.translation.height > Self.collapsePanelThreshold ||
+            value.predictedEndTranslation.height > 120 {
+            withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) {
+                mode = .artwork
+                panelCollapsePull = 0
+            }
+        } else {
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.84)) {
+                panelCollapsePull = 0
+            }
+        }
+    }
+
+    private func finishInteractiveDismiss() {
+        guard !isDismissing else { return }
+        isDismissing = true
+        let targetOffset = max(sheetHeight, 800) + 60
+        withAnimation(.easeOut(duration: 0.2)) {
+            dragOffset = targetOffset
+            upwardPull = 0
+            panelCollapsePull = 0
+        }
+        Task {
+            try? await Task.sleep(for: .milliseconds(210))
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                coordinator.showNowPlaying = false
+            }
+        }
     }
 
     @ViewBuilder

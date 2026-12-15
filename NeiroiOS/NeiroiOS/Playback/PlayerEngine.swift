@@ -92,6 +92,9 @@ final class PlayerEngine {
     @ObservationIgnored private var timeObserver: Any?
     @ObservationIgnored private var observedDeck: Int?
     @ObservationIgnored private var endObserver: NSObjectProtocol?
+    @ObservationIgnored private var failedEndObserver: NSObjectProtocol?
+    @ObservationIgnored private var itemStatusObservation: NSKeyValueObservation?
+    @ObservationIgnored private var recoveryAttemptsForCurrent = 0
     @ObservationIgnored private var playTask: Task<Void, Never>?
     @ObservationIgnored private var preloadTask: Task<Void, Never>?
     @ObservationIgnored private var preloadedNext: (videoID: String, stream: ResolvedStream)?
@@ -120,18 +123,22 @@ final class PlayerEngine {
 
         for deck in decks {
             deck.automaticallyWaitsToMinimizeStalling = true
+            // Audio-only player: disable AirPlay URL handoff so iPhone decodes locally and streams over
+            // AirPlay 2 instead of asking the AirPlay receiver to fetch loopback / custom-scheme URLs.
+            deck.allowsExternalPlayback = false
         }
 
         opusServer.onDeckRefused = { [weak self] deckIndex in
             guard let self, deckIndex == self.activeDeck, let song = self.current else { return }
             let resumeAt = self.position
-            Task { await self.reloadCurrentAt(resumeAt, song: song, forceAAC: true) }
+            Task { await self.reloadCurrentAt(resumeAt, song: song, forceDirectFallback: true) }
         }
 
         audioSession.configure(
             isPlaying: { [weak self] in self?.isPlaying ?? false },
             pause: { [weak self] in self?.pause() },
-            resume: { [weak self] in self?.resume() }
+            resume: { [weak self] in self?.resume() },
+            onRouteChanged: { [weak self] in self?.handleAudioRouteChanged() }
         )
 
         nowPlaying.installCommands(.init(
@@ -398,6 +405,7 @@ final class PlayerEngine {
         duration = song.duration ?? 0
         isLive = false
         reportedCurrentTrack = false
+        recoveryAttemptsForCurrent = 0
         lastPublishedLyric = nil
         audioSession.activate()
         onTrackChanged?(song, upNext, song.duration)
@@ -416,7 +424,7 @@ final class PlayerEngine {
                     stream = try await resolveStream(for: song.videoID, forceAAC: false)
                 }
                 guard !Task.isCancelled, self.current?.id == song.id else { return }
-                try await startStream(stream, on: deckIndex, seekTo: nil)
+                try await startStream(stream, on: deckIndex, seekTo: nil, preferDirectURL: false)
                 isLoading = false
                 isPlaying = true
                 syncNowPlaying()
@@ -431,15 +439,57 @@ final class PlayerEngine {
         }
     }
 
-    private func reloadCurrentAt(_ time: TimeInterval, song: QueueItem, forceAAC: Bool) async {
+    private func reloadCurrentAt(_ time: TimeInterval, song: QueueItem, forceDirectFallback: Bool) async {
         do {
-            let stream = try await resolveStream(for: song.videoID, forceAAC: forceAAC)
+            let stream = try await resolveStream(for: song.videoID, forceAAC: forceDirectFallback)
             guard current?.id == song.id else { return }
-            try await startStream(stream, on: activeDeck, seekTo: time)
+            try await startStream(stream, on: activeDeck, seekTo: time, preferDirectURL: forceDirectFallback)
+            errorMessage = nil
+            isLoading = false
             isPlaying = true
             syncNowPlaying()
         } catch {
+            isLoading = false
             errorMessage = error.localizedDescription
+        }
+    }
+
+    private func handleAudioRouteChanged() {
+        guard isPlaying, let song = current else { return }
+        let player = decks[activeDeck]
+        if player.currentItem?.status == .failed || player.status == .failed {
+            recoverFromItemFailure(song: song)
+            return
+        }
+        // Some AirPlay 2 route transitions momentarily stall or pause AVPlayer; resume smoothly.
+        if player.timeControlStatus == .paused {
+            player.play()
+        }
+        let trackID = song.id
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(350))
+            guard let self, self.isPlaying, self.current?.id == trackID else { return }
+            let activePlayer = self.decks[self.activeDeck]
+            if activePlayer.currentItem?.status == .failed || activePlayer.status == .failed {
+                self.recoverFromItemFailure(song: song)
+            } else if activePlayer.timeControlStatus == .paused {
+                activePlayer.play()
+            }
+        }
+        syncNowPlaying()
+    }
+
+    private func recoverFromItemFailure(song: QueueItem) {
+        guard recoveryAttemptsForCurrent < 2 else {
+            isPlaying = false
+            errorMessage = decks[activeDeck].currentItem?.error?.localizedDescription
+            syncNowPlaying()
+            return
+        }
+        recoveryAttemptsForCurrent += 1
+        let resumeAt = position
+        Task { [weak self] in
+            await self?.reloadCurrentAt(resumeAt, song: song, forceDirectFallback: true)
         }
     }
 
@@ -449,8 +499,11 @@ final class PlayerEngine {
         return try await ytm.stream(videoID: videoID, opus: opusReady)
     }
 
-    private func makePlayerItem(for stream: ResolvedStream, deck: Int) -> AVPlayerItem {
+    private func makePlayerItem(for stream: ResolvedStream, deck: Int, preferDirectURL: Bool = false) -> AVPlayerItem {
         deckLoaders[deck] = nil
+        if preferDirectURL {
+            return AVPlayerItem(url: stream.hlsURL ?? stream.url)
+        }
         if stream.opusInitSegment != nil, let opusURL = opusServer.url(for: stream, deck: deck) {
             return AVPlayerItem(url: opusURL)
         }
@@ -462,9 +515,14 @@ final class PlayerEngine {
         return AVPlayerItem(url: stream.url)
     }
 
-    private func startStream(_ stream: ResolvedStream, on deck: Int, seekTo: TimeInterval?) async throws {
+    private func startStream(
+        _ stream: ResolvedStream,
+        on deck: Int,
+        seekTo: TimeInterval?,
+        preferDirectURL: Bool = false
+    ) async throws {
         let player = decks[deck]
-        let item = makePlayerItem(for: stream, deck: deck)
+        let item = makePlayerItem(for: stream, deck: deck, preferDirectURL: preferDirectURL)
         deckStreams[deck] = stream
         deckGains[deck] = gain(for: stream.loudnessDb)
         isLive = stream.isLive
@@ -491,6 +549,12 @@ final class PlayerEngine {
             NotificationCenter.default.removeObserver(endObserver)
             self.endObserver = nil
         }
+        if let failedEndObserver {
+            NotificationCenter.default.removeObserver(failedEndObserver)
+            self.failedEndObserver = nil
+        }
+        itemStatusObservation?.invalidate()
+        itemStatusObservation = nil
 
         observedDeck = deck
         let player = decks[deck]
@@ -522,6 +586,36 @@ final class PlayerEngine {
                     guard let self, self.activeDeck == deck, !self.isCrossfading else { return }
                     self.next(automatic: true)
                 }
+            }
+
+            failedEndObserver = NotificationCenter.default.addObserver(
+                forName: .AVPlayerItemFailedToPlayToEndTime,
+                object: currentItem,
+                queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, self.activeDeck == deck, let song = self.current else { return }
+                    self.recoverFromItemFailure(song: song)
+                }
+            }
+
+            itemStatusObservation = Self.observeItemFailure(currentItem) { [weak self] in
+                guard let self, self.activeDeck == deck, let song = self.current else { return }
+                self.recoverFromItemFailure(song: song)
+            }
+        }
+    }
+
+    /// Installs KVO outside `@MainActor` isolation so AVFoundation delivering status updates on a
+    /// CoreMedia background queue never trips Swift 6's MainActor runtime assertion.
+    nonisolated private static func observeItemFailure(
+        _ item: AVPlayerItem,
+        onFailed: @escaping @MainActor @Sendable () -> Void
+    ) -> NSKeyValueObservation {
+        item.observe(\.status, options: [.new]) { observedItem, _ in
+            guard observedItem.status == .failed else { return }
+            Task { @MainActor in
+                onFailed()
             }
         }
     }

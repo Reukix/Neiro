@@ -33,9 +33,13 @@ struct HomeTabView: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 24) {
-                if !chips.isEmpty {
-                    moodChipBar
+            LazyVStack(alignment: .leading, spacing: 22) {
+                VStack(alignment: .leading, spacing: 12) {
+                    homeHeaderRow
+
+                    if !chips.isEmpty {
+                        moodChipBar
+                    }
                 }
 
                 if isLoading && shelves.isEmpty {
@@ -72,37 +76,44 @@ struct HomeTabView: View {
         .refreshable {
             await performLoad(chip: selectedChip, forceRefresh: true)
         }
-        .navigationTitle("Home")
-        .toolbar {
-            if let photo = account.info?.photo {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        coordinator.showSettings = true
-                    } label: {
-                        ArtworkView(url: photo, isCircular: true)
-                            .frame(width: 34, height: 34)
-                            .overlay(Circle().strokeBorder(.primary.opacity(0.15), lineWidth: 0.5))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Settings")
-                }
-                .hideSharedGlassBackground()
-            } else {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        coordinator.showSettings = true
-                    } label: {
-                        Image(systemName: account.isSignedIn ? "person.crop.circle.fill" : "gearshape")
-                    }
-                    .accessibilityLabel("Settings")
-                }
-            }
-        }
+        .toolbarVisibility(.hidden, for: .navigationBar)
         .task(id: account.sessionVersion) {
             feedCache.removeAll()
             selectedChip = nil
             await performLoad(chip: nil, forceRefresh: true)
         }
+    }
+
+    /// Apple Music-style top header aligning the "Home" title and the profile/settings button
+    /// cleanly on the exact same horizontal line.
+    private var homeHeaderRow: some View {
+        HStack(alignment: .center, spacing: 12) {
+            Text("Home")
+                .font(.largeTitle.bold())
+                .foregroundStyle(.primary)
+
+            Spacer(minLength: 8)
+
+            Button {
+                coordinator.showSettings = true
+            } label: {
+                if let photo = account.info?.photo {
+                    ArtworkView(url: photo, isCircular: true, pixelSize: 256)
+                        .frame(width: 36, height: 36)
+                        .overlay(Circle().strokeBorder(.primary.opacity(0.15), lineWidth: 0.5))
+                } else {
+                    Image(systemName: account.isSignedIn ? "person.crop.circle.fill" : "gearshape")
+                        .font(.title2)
+                        .foregroundStyle(.primary)
+                        .frame(width: 36, height: 36)
+                        .background(.secondary.opacity(0.14), in: Circle())
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Settings")
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 4)
     }
 
     private var moodChipBar: some View {
