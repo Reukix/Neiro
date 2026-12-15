@@ -26,24 +26,54 @@ struct NowPlayingSheet: View {
     private static let swipeUpVelocityThreshold: CGFloat = 130
     private static let collapsePanelThreshold: CGFloat = 48
 
+    private struct SheetGeometryMetrics: Equatable {
+        let size: CGSize
+        let division: DuoHingeDivision?
+    }
+
+    private enum RightPaneTab: String, CaseIterable {
+        case lyrics
+        case queue
+    }
+
     @Environment(PlayerEngine.self) private var player
     @Environment(AccountStore.self) private var account
     @Environment(LyricsStore.self) private var lyrics
     @Environment(AppCoordinator.self) private var coordinator
     @Environment(ThemeStore.self) private var theme
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     @State private var mode: PanelMode = .artwork
+    @State private var rightPaneTab: RightPaneTab = .lyrics
     @State private var backdropColor = Color(red: 0.14, green: 0.13, blue: 0.18)
     @State private var isScrubbing = false
     @State private var scrubValue: TimeInterval = 0
-    @State private var sheetHeight: CGFloat = 844
+    @State private var sheetSize: CGSize = CGSize(width: 393, height: 844)
+    @State private var hingePosture: DuoHingePosture = .none
+    @State private var hingeDivision: DuoHingeDivision?
     @State private var dragOffset: CGFloat = 0
     @State private var upwardPull: CGFloat = 0
     @State private var panelCollapsePull: CGFloat = 0
     @State private var dragLock: VerticalDragLock?
     @State private var hasTriggeredUpHaptic = false
     @State private var isDismissing = false
+
+    private var sheetHeight: CGFloat { sheetSize.height }
+
+    private var isShortHeight: Bool {
+        DuoLayout.isShortHeight(sheetSize.height)
+    }
+
+    /// Tabletop / Flex posture when iPhone Duo is rotated horizontally and bent partially open.
+    private var isTabletopLayout: Bool {
+        hingePosture.isPartiallyOpen && (hingeDivision?.isHorizontal == true)
+    }
+
+    /// Dual-pane side-by-side Now Playing for iPhone Duo unfolded (`951×669` / `669×951`) & iPad.
+    private var isDualPaneLayout: Bool {
+        !isTabletopLayout && DuoLayout.isWide(width: sheetSize.width, horizontalSizeClass: horizontalSizeClass)
+    }
 
     private var sheetCornerRadius: CGFloat {
         guard dragOffset > 0 else { return 0 }
@@ -72,35 +102,13 @@ struct NowPlayingSheet: View {
                 topBar
 
                 if let song = player.current {
-                    Group {
-                        switch mode {
-                        case .artwork:
-                            artworkView(song: song)
-                                .transition(.opacity.combined(with: .scale(scale: 0.96)))
-                        case .lyrics:
-                            VStack(spacing: 0) {
-                                compactHeader(song: song)
-                                LyricsView()
-                            }
-                            .offset(y: min(panelCollapsePull * 0.35, 36))
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
-                        case .queue:
-                            VStack(spacing: 0) {
-                                compactHeader(song: song)
-                                QueueSheetView()
-                            }
-                            .offset(y: min(panelCollapsePull * 0.35, 36))
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
-                        }
-                    }
-
-                    if mode == .artwork {
-                        controlsBlock(song: song)
+                    if isTabletopLayout {
+                        tabletopLayout(song: song)
+                    } else if isDualPaneLayout {
+                        dualPaneLayout(song: song)
                     } else {
-                        compactControlsBlock
+                        compactLayout(song: song)
                     }
-
-                    bottomModeBar
                 } else {
                     Spacer()
                     ContentUnavailableView("Nothing Playing", systemImage: "music.note")
@@ -132,9 +140,25 @@ struct NowPlayingSheet: View {
             .offset(y: dragOffset)
         }
         .preferredColorScheme(.dark)
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-            if height > 0 {
-                sheetHeight = height
+        .disableVerticalBarIfSupported()
+        .onGeometryChange(for: SheetGeometryMetrics.self) { proxy in
+            SheetGeometryMetrics(size: proxy.size, division: proxy.duoDivision)
+        } action: { metrics in
+            if metrics.size.width > 0 && metrics.size.height > 0 {
+                sheetSize = metrics.size
+            }
+            hingeDivision = metrics.division
+        }
+        .observeDuoHinge { posture in
+            withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) {
+                hingePosture = posture
+            }
+        }
+        .onChange(of: mode) { _, newMode in
+            if newMode == .lyrics {
+                rightPaneTab = .lyrics
+            } else if newMode == .queue {
+                rightPaneTab = .queue
             }
         }
         .onAppear {
@@ -148,6 +172,215 @@ struct NowPlayingSheet: View {
         .task(id: player.current?.artworkURL) {
             backdropColor = await NeiroTheme.dominantColor(from: player.current?.artworkURL)
         }
+    }
+
+    @ViewBuilder
+    private func compactLayout(song: QueueItem) -> some View {
+        Group {
+            switch mode {
+            case .artwork:
+                artworkView(song: song)
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+            case .lyrics:
+                VStack(spacing: 0) {
+                    compactHeader(song: song)
+                    LyricsView()
+                }
+                .offset(y: min(panelCollapsePull * 0.35, 36))
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            case .queue:
+                VStack(spacing: 0) {
+                    compactHeader(song: song)
+                    QueueSheetView()
+                }
+                .offset(y: min(panelCollapsePull * 0.35, 36))
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+
+        if mode == .artwork {
+            controlsBlock(song: song)
+        } else {
+            compactControlsBlock
+        }
+
+        bottomModeBar
+    }
+
+    /// Dual-pane Now Playing for unfolded iPhone Duo (`951×669` / `669×951`) and iPad:
+    /// left pane hosts cover artwork + scrubber + transport controls; right pane hosts live synced
+    /// bilingual lyrics & Up Next queue side by side, aligned around any vertical hinge division.
+    private func dualPaneLayout(song: QueueItem) -> some View {
+        let verticalDivision = hingeDivision?.isVertical == true ? hingeDivision : nil
+        let horizontalInset: CGFloat = 24
+        let usableWidth = max(sheetSize.width - horizontalInset * 2, 540)
+        let hingeGap: CGFloat
+        let leftPaneWidth: CGFloat
+
+        if let div = verticalDivision,
+           div.frame.minX > 260,
+           sheetSize.width - div.frame.maxX > 260 {
+            hingeGap = max(div.frame.width + 16, 24)
+            leftPaneWidth = max(250, div.frame.minX - horizontalInset - 8)
+        } else {
+            hingeGap = 24
+            leftPaneWidth = min(max(usableWidth * 0.44, 280), 420)
+        }
+
+        let maxArtwork = min(leftPaneWidth - 40, max(150, sheetSize.height * 0.36))
+
+        return HStack(alignment: .center, spacing: hingeGap) {
+            // Left pane: Artwork + track info + scrubber + transport + AirPlay
+            VStack(spacing: isShortHeight ? 12 : 18) {
+                Spacer(minLength: 4)
+
+                ArtworkView(url: song.artworkURL, cornerRadius: 18, pixelSize: 1080)
+                    .aspectRatio(1, contentMode: .fit)
+                    .frame(maxWidth: maxArtwork, maxHeight: maxArtwork)
+                    .scaleEffect(player.isPlaying ? 1.0 : 0.93)
+                    .animation(.spring(response: 0.45, dampingFraction: 0.78), value: player.isPlaying)
+                    .shadow(color: .black.opacity(0.42), radius: 22, y: 12)
+
+                songTitleRow(song: song, horizontalPadding: 8)
+
+                controlsBlock(song: song, compact: true, horizontalPadding: 8)
+
+                HStack {
+                    AirPlayRoutePicker(activeTint: theme.accentUIColor)
+                        .frame(width: 44, height: 32)
+                    Spacer()
+                }
+                .padding(.horizontal, 4)
+
+                Spacer(minLength: 4)
+            }
+            .frame(width: leftPaneWidth)
+            .contentShape(Rectangle())
+            .simultaneousGesture(dismissOnlyVerticalGesture)
+
+            // Right pane: Live Synced Lyrics / Up Next Queue simultaneously visible
+            VStack(spacing: 0) {
+                HStack(spacing: 6) {
+                    rightPanePill(title: String(localized: "Lyrics"), icon: "quote.bubble", tab: .lyrics)
+                    rightPanePill(title: String(localized: "Up Next"), icon: "list.bullet", tab: .queue)
+                }
+                .padding(4)
+                .background(.white.opacity(0.1), in: Capsule())
+                .padding(.top, 12)
+                .padding(.bottom, 6)
+
+                Group {
+                    switch rightPaneTab {
+                    case .lyrics:
+                        LyricsView()
+                    case .queue:
+                        QueueSheetView()
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .strokeBorder(.white.opacity(0.08), lineWidth: 0.75)
+            )
+            .padding(.bottom, 14)
+        }
+        .padding(.horizontal, horizontalInset)
+        .padding(.top, 4)
+    }
+
+    /// Tabletop / Flex posture layout for partially open iPhone Duo rotated horizontally:
+    /// top screen showcases cover art + live lyric line; bottom screen holds ergonomic playback deck.
+    private func tabletopLayout(song: QueueItem) -> some View {
+        let division = hingeDivision
+        let topAvailable = max(200, (division?.frame.minY ?? sheetSize.height * 0.48) - 56)
+        let creaseGap = max(division?.frame.height ?? 16, 16)
+        let coverSize = min(topAvailable - 48, 220)
+        let activeLine: Lyrics.Line? = {
+            guard let loaded = lyrics.lyrics, loaded.isSynced,
+                  let idx = loaded.line(at: player.position + lyrics.offset),
+                  loaded.lines.indices.contains(idx) else { return nil }
+            return loaded.lines[idx]
+        }()
+
+        return VStack(spacing: 0) {
+            // Top half (angled display): Showcase artwork + title + active live lyric
+            HStack(spacing: 22) {
+                ArtworkView(url: song.artworkURL, cornerRadius: 18, pixelSize: 1080)
+                    .frame(width: coverSize, height: coverSize)
+                    .shadow(color: .black.opacity(0.42), radius: 20, y: 10)
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(song.title)
+                        .font(.title2.bold())
+                        .lineLimit(2)
+                    Text(song.artist)
+                        .font(.headline)
+                        .foregroundStyle(.white.opacity(0.74))
+                        .lineLimit(1)
+
+                    if let activeLine, !activeLine.text.isEmpty {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(activeLine.text)
+                                .font(.title3.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .lineLimit(2)
+                            if lyrics.showTranslation, let trans = activeLine.translation, !trans.isEmpty {
+                                Text(trans)
+                                    .font(.subheadline)
+                                    .foregroundStyle(.white.opacity(0.75))
+                                    .lineLimit(1)
+                            }
+                        }
+                        .padding(.top, 8)
+                        .animation(.easeOut(duration: 0.2), value: activeLine.text)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.horizontal, 28)
+            .frame(maxWidth: .infinity, maxHeight: topAvailable)
+
+            // Crease safe gap
+            Color.clear.frame(height: creaseGap)
+
+            // Bottom half (flat deck): Scrubber + controls + actions
+            VStack(spacing: 16) {
+                Spacer(minLength: 4)
+                songTitleRow(song: song, horizontalPadding: 28, showText: false)
+                controlsBlock(song: song, compact: false, horizontalPadding: 28)
+                HStack {
+                    Spacer()
+                    AirPlayRoutePicker(activeTint: theme.accentUIColor)
+                        .frame(width: 44, height: 34)
+                    Spacer()
+                }
+                Spacer(minLength: 4)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .task(id: "\(song.videoID)|\(lyrics.preference.rawValue)|\(lyrics.showTranslation)") {
+            await lyrics.load(for: song, liveDuration: player.duration)
+        }
+    }
+
+    private func rightPanePill(title: String, icon: String, tab: RightPaneTab) -> some View {
+        let active = rightPaneTab == tab
+        return Button {
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                rightPaneTab = tab
+            }
+        } label: {
+            Label(title, systemImage: icon)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(active ? theme.onAccent : .white.opacity(0.82))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 6)
+                .background(active ? AnyShapeStyle(theme.accent) : AnyShapeStyle(.clear), in: Capsule())
+        }
+        .buttonStyle(.plain)
     }
 
     private var topBar: some View {
@@ -190,67 +423,22 @@ struct NowPlayingSheet: View {
     }
 
     private func artworkView(song: QueueItem) -> some View {
-        VStack(spacing: 24) {
-            Spacer(minLength: 8)
+        let maxArtworkWidth: CGFloat = isShortHeight
+            ? min(236, max(160, sheetSize.height * 0.34))
+            : 340
+
+        return VStack(spacing: isShortHeight ? 14 : 24) {
+            Spacer(minLength: 4)
             ArtworkView(url: song.artworkURL, cornerRadius: 18, pixelSize: 1080)
                 .aspectRatio(1, contentMode: .fit)
-                .frame(maxWidth: 340)
+                .frame(maxWidth: maxArtworkWidth, maxHeight: maxArtworkWidth)
                 .scaleEffect(player.isPlaying ? 1.0 : 0.92)
                 .animation(.spring(response: 0.45, dampingFraction: 0.78), value: player.isPlaying)
                 .shadow(color: .black.opacity(0.42), radius: 26, y: 14)
                 .padding(.horizontal, 28)
 
-            HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(song.title)
-                        .font(.title3.bold())
-                        .lineLimit(2)
-                    Text(song.artist)
-                        .font(.body)
-                        .foregroundStyle(.white.opacity(0.72))
-                        .lineLimit(1)
-                }
-
-                Spacer(minLength: 8)
-
-                if account.isSignedIn {
-                    let liked = account.isLiked(song.videoID)
-                    Button {
-                        Task {
-                            await account.toggleLike(videoID: song.videoID)
-                            player.syncNowPlaying()
-                        }
-                    } label: {
-                        Image(systemName: liked ? "hand.thumbsup.fill" : "hand.thumbsup")
-                            .font(.title3)
-                            .foregroundStyle(liked ? theme.accent : .white.opacity(0.85))
-                            .frame(width: 38, height: 38)
-                            .background(.white.opacity(0.1), in: Circle())
-                    }
-                    .buttonStyle(.plain)
-
-                    Button {
-                        coordinator.playlistPickerTrack = Track(
-                            videoID: song.videoID,
-                            title: song.title,
-                            artists: [BrowseLink(name: song.artist, browseID: song.artistID)],
-                            album: song.album.map { BrowseLink(name: $0, browseID: song.albumID) },
-                            duration: song.duration,
-                            thumbnails: song.artworkURL.map { [Thumbnail(url: $0, width: 544, height: 544)] } ?? [],
-                            isExplicit: song.isExplicit
-                        )
-                    } label: {
-                        Image(systemName: "text.badge.plus")
-                            .font(.body)
-                            .foregroundStyle(.white.opacity(0.85))
-                            .frame(width: 38, height: 38)
-                            .background(.white.opacity(0.1), in: Circle())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.horizontal, 24)
-            Spacer(minLength: 8)
+            songTitleRow(song: song, horizontalPadding: 24)
+            Spacer(minLength: 4)
         }
         .offset(y: -min(upwardPull * 0.28, 34))
         .overlay(alignment: .bottom) {
@@ -277,6 +465,61 @@ struct NowPlayingSheet: View {
         }
         .contentShape(Rectangle())
         .simultaneousGesture(artworkVerticalGesture)
+    }
+
+    private func songTitleRow(song: QueueItem, horizontalPadding: CGFloat, showText: Bool = true) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            if showText {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(song.title)
+                        .font(.title3.bold())
+                        .lineLimit(2)
+                    Text(song.artist)
+                        .font(.body)
+                        .foregroundStyle(.white.opacity(0.72))
+                        .lineLimit(1)
+                }
+            }
+
+            Spacer(minLength: 8)
+
+            if account.isSignedIn {
+                let liked = account.isLiked(song.videoID)
+                Button {
+                    Task {
+                        await account.toggleLike(videoID: song.videoID)
+                        player.syncNowPlaying()
+                    }
+                } label: {
+                    Image(systemName: liked ? "hand.thumbsup.fill" : "hand.thumbsup")
+                        .font(.title3)
+                        .foregroundStyle(liked ? theme.accent : .white.opacity(0.85))
+                        .frame(width: 38, height: 38)
+                        .background(.white.opacity(0.1), in: Circle())
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    coordinator.playlistPickerTrack = Track(
+                        videoID: song.videoID,
+                        title: song.title,
+                        artists: [BrowseLink(name: song.artist, browseID: song.artistID)],
+                        album: song.album.map { BrowseLink(name: $0, browseID: song.albumID) },
+                        duration: song.duration,
+                        thumbnails: song.artworkURL.map { [Thumbnail(url: $0, width: 544, height: 544)] } ?? [],
+                        isExplicit: song.isExplicit
+                    )
+                } label: {
+                    Image(systemName: "text.badge.plus")
+                        .font(.body)
+                        .foregroundStyle(.white.opacity(0.85))
+                        .frame(width: 38, height: 38)
+                        .background(.white.opacity(0.1), in: Circle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, horizontalPadding)
     }
 
     private func compactHeader(song: QueueItem) -> some View {
@@ -325,14 +568,21 @@ struct NowPlayingSheet: View {
         .simultaneousGesture(collapsePanelGesture)
     }
 
-    private func controlsBlock(song: QueueItem) -> some View {
-        VStack(spacing: 18) {
+    private func controlsBlock(
+        song: QueueItem,
+        compact: Bool = false,
+        horizontalPadding: CGFloat = 24
+    ) -> some View {
+        let tight = compact || isShortHeight
+        let playSize: CGFloat = tight ? 58 : 68
+
+        return VStack(spacing: tight ? 12 : 18) {
             if let errorMessage = player.errorMessage {
                 Text(errorMessage)
                     .font(.caption)
                     .foregroundStyle(.orange)
                     .lineLimit(2)
-                    .padding(.horizontal, 24)
+                    .padding(.horizontal, horizontalPadding)
             }
 
             // Scrubber
@@ -372,10 +622,10 @@ struct NowPlayingSheet: View {
                     }
                 }
             }
-            .padding(.horizontal, 24)
+            .padding(.horizontal, horizontalPadding)
 
             // Main transport row
-            HStack(spacing: 28) {
+            HStack(spacing: tight ? 22 : 28) {
                 Button {
                     player.shuffleEnabled.toggle()
                 } label: {
@@ -389,7 +639,7 @@ struct NowPlayingSheet: View {
                     player.previous()
                 } label: {
                     Image(systemName: "backward.fill")
-                        .font(.title)
+                        .font(tight ? .title2 : .title)
                 }
                 .buttonStyle(.plain)
 
@@ -399,13 +649,13 @@ struct NowPlayingSheet: View {
                     ZStack {
                         Circle()
                             .fill(.white)
-                            .frame(width: 68, height: 68)
+                            .frame(width: playSize, height: playSize)
                         if player.isLoading {
                             ProgressView()
                                 .tint(.black)
                         } else {
                             Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                                .font(.title)
+                                .font(tight ? .title2 : .title)
                                 .foregroundStyle(.black)
                                 .offset(x: player.isPlaying ? 0 : 2)
                         }
@@ -417,7 +667,7 @@ struct NowPlayingSheet: View {
                     player.next()
                 } label: {
                     Image(systemName: "forward.fill")
-                        .font(.title)
+                        .font(tight ? .title2 : .title)
                 }
                 .buttonStyle(.plain)
 
@@ -430,7 +680,7 @@ struct NowPlayingSheet: View {
                 }
                 .buttonStyle(.plain)
             }
-            .padding(.bottom, 6)
+            .padding(.bottom, tight ? 2 : 6)
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
             .simultaneousGesture(artworkVerticalGesture)

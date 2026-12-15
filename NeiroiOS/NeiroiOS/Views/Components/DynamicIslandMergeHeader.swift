@@ -27,7 +27,7 @@ struct DynamicIslandMergeOverlay: View {
 
     /// Resting vertical center of the artwork in global screen coordinates (`.ignoresSafeArea(.top)`).
     private var restCenterY: CGFloat {
-        max(navTopInset, 96) + topGap + baseSize / 2
+        max(navTopInset, 44) + topGap + baseSize / 2
     }
 
     private var travelDistance: CGFloat {
@@ -75,8 +75,11 @@ struct DynamicIslandMergeOverlay: View {
         let shadowOpacity = Double(max(0, 1 - p * 2.2)) * 0.28
 
         GeometryReader { geo in
+            let portraitPhoneWithIsland = hasDynamicIsland && geo.size.width < 560 && geo.size.height > geo.size.width
+            let effectiveBridgeOpacity = portraitPhoneWithIsland ? bridgeOpacity : 0
+
             ZStack(alignment: .top) {
-                if bridgeOpacity > 0.005 {
+                if effectiveBridgeOpacity > 0.005 {
                     Canvas { ctx, size in
                         ctx.addFilter(.alphaThreshold(min: 0.48, color: .black))
                         ctx.addFilter(.blur(radius: max(1, gooBlur)))
@@ -104,7 +107,7 @@ struct DynamicIslandMergeOverlay: View {
                             )
                         }
                     }
-                    .opacity(bridgeOpacity)
+                    .opacity(effectiveBridgeOpacity)
                 }
 
                 if artworkOpacity > 0.005 {

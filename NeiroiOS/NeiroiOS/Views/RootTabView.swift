@@ -76,9 +76,11 @@ struct RootTabView: View {
                 }
             }
         }
+        .tabViewStyle(.sidebarAdaptable)
 
         if #available(iOS 26.1, *) {
             tabs
+                .preferTabBarInVerticalToolbar()
                 .tabBarMinimizeBehavior(.onScrollDown)
                 .tabViewBottomAccessory(isEnabled: player.current != nil) {
                     GlassMiniPlayerAccessory {

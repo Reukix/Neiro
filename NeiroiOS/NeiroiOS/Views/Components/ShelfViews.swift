@@ -11,6 +11,10 @@ struct ShelfSectionView: View {
 
     @Environment(PlayerEngine.self) private var player
     @Environment(ThemeStore.self) private var theme
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
+    private var isWide: Bool { horizontalSizeClass == .regular }
+    private var horizontalPadding: CGFloat { DuoLayout.horizontalMargin(isWide: isWide) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -31,7 +35,7 @@ struct ShelfSectionView: View {
                         .font(.subheadline.weight(.medium))
                     }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, horizontalPadding)
             }
 
             if isAllButtons {
@@ -47,7 +51,7 @@ struct ShelfSectionView: View {
                     quickPicksList
                 }
             } else if isDetailPage && isAllCards && shelf.items.count >= 4 {
-                twoColumnCardGrid
+                adaptiveCardGrid
             } else {
                 cardCarousel
             }
@@ -89,27 +93,51 @@ struct ShelfSectionView: View {
     }
 
     private var exploreHeroButtonsRow: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: isWide ? 14 : 10) {
             ForEach(Array(buttons.enumerated()), id: \.offset) { idx, button in
                 let tint = heroButtonTint(for: button, index: idx)
                 Button {
                     onNavigate(.browse(browseID: button.browseID, params: button.params, title: button.title))
                 } label: {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Image(systemName: heroIconName(for: button, index: idx))
-                            .font(.title3.weight(.semibold))
-                            .foregroundStyle(tint)
-                            .frame(width: 34, height: 34)
-                            .background(tint.opacity(0.16), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    Group {
+                        if isWide {
+                            HStack(spacing: 12) {
+                                Image(systemName: heroIconName(for: button, index: idx))
+                                    .font(.title3.weight(.semibold))
+                                    .foregroundStyle(tint)
+                                    .frame(width: 40, height: 40)
+                                    .background(tint.opacity(0.16), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
 
-                        Text(button.title)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.85)
+                                Text(button.title)
+                                    .font(.headline)
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.85)
+
+                                Spacer(minLength: 4)
+
+                                Image(systemName: "chevron.right")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.tertiary)
+                            }
+                        } else {
+                            VStack(alignment: .leading, spacing: 12) {
+                                Image(systemName: heroIconName(for: button, index: idx))
+                                    .font(.title3.weight(.semibold))
+                                    .foregroundStyle(tint)
+                                    .frame(width: 34, height: 34)
+                                    .background(tint.opacity(0.16), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+                                Text(button.title)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.85)
+                            }
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(12)
+                    .padding(isWide ? 14 : 12)
                     .background(
                         RoundedRectangle(cornerRadius: 16, style: .continuous)
                             .fill(
@@ -128,16 +156,16 @@ struct ShelfSectionView: View {
                 .buttonStyle(.plain)
             }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, horizontalPadding)
     }
 
     private var moodButtonsGrid: some View {
-        let visible = (!isDetailPage && shelf.seeAll != nil && buttons.count > 8)
-            ? Array(buttons.prefix(8))
+        let previewLimit = isWide ? 12 : 8
+        let visible = (!isDetailPage && shelf.seeAll != nil && buttons.count > previewLimit)
+            ? Array(buttons.prefix(previewLimit))
             : buttons
         let columns = [
-            GridItem(.flexible(), spacing: 10),
-            GridItem(.flexible(), spacing: 10),
+            GridItem(.adaptive(minimum: isWide ? 190 : 156), spacing: 10),
         ]
         return LazyVGrid(columns: columns, spacing: 10) {
             ForEach(Array(visible.enumerated()), id: \.offset) { _, button in
@@ -174,7 +202,7 @@ struct ShelfSectionView: View {
                 .buttonStyle(.plain)
             }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, horizontalPadding)
     }
 
     private var fullWidthTrackList: some View {
@@ -185,7 +213,7 @@ struct ShelfSectionView: View {
                     onPlay: { player.play(tracks, startingAt: idx) },
                     onNavigate: onNavigate
                 )
-                .padding(.horizontal, 16)
+                .padding(.horizontal, horizontalPadding)
             }
         }
     }
@@ -195,7 +223,7 @@ struct ShelfSectionView: View {
             Array(tracks[$0..<min($0 + 4, tracks.count)])
         }
         return ScrollView(.horizontal, showsIndicators: false) {
-            LazyHStack(alignment: .top, spacing: 16) {
+            LazyHStack(alignment: .top, spacing: isWide ? 20 : 16) {
                 ForEach(Array(columns.enumerated()), id: \.offset) { colIndex, columnTracks in
                     VStack(spacing: 10) {
                         ForEach(Array(columnTracks.enumerated()), id: \.element.videoID) { rowIndex, track in
@@ -207,35 +235,34 @@ struct ShelfSectionView: View {
                             )
                         }
                     }
-                    .frame(width: 316)
+                    .frame(width: isWide ? 352 : 316)
                 }
             }
-            .padding(.horizontal, 16)
+            .duoHorizontalCarouselPadding(base: horizontalPadding)
         }
         .scrollTargetBehavior(.viewAligned)
     }
 
-    private var twoColumnCardGrid: some View {
+    private var adaptiveCardGrid: some View {
         let columns = [
-            GridItem(.flexible(), spacing: 14),
-            GridItem(.flexible(), spacing: 14),
+            GridItem(.adaptive(minimum: isWide ? 168 : 150), spacing: 16),
         ]
         return LazyVGrid(columns: columns, spacing: 18) {
             ForEach(Array(shelf.items.enumerated()), id: \.offset) { _, item in
                 ShelfCardView(item: item, fluidWidth: true, onNavigate: onNavigate)
             }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, horizontalPadding)
     }
 
     private var cardCarousel: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            LazyHStack(alignment: .top, spacing: 14) {
+            LazyHStack(alignment: .top, spacing: isWide ? 16 : 14) {
                 ForEach(Array(shelf.items.enumerated()), id: \.offset) { _, item in
-                    ShelfCardView(item: item, onNavigate: onNavigate)
+                    ShelfCardView(item: item, cardWidth: isWide ? 168 : 148, onNavigate: onNavigate)
                 }
             }
-            .padding(.horizontal, 16)
+            .duoHorizontalCarouselPadding(base: horizontalPadding)
         }
     }
 
@@ -274,6 +301,7 @@ struct ShelfSectionView: View {
 struct ShelfCardView: View {
     let item: ShelfItem
     var fluidWidth = false
+    var cardWidth: CGFloat = 148
     let onNavigate: (NavigationRoute) -> Void
 
     @Environment(PlayerEngine.self) private var player
@@ -331,7 +359,7 @@ struct ShelfCardView: View {
                         .lineLimit(2)
                         .multilineTextAlignment(.center)
                 }
-                .frame(maxWidth: fluidWidth ? .infinity : 148)
+                .frame(maxWidth: fluidWidth ? .infinity : cardWidth)
                 .aspectRatio(1, contentMode: .fit)
                 .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
@@ -347,7 +375,7 @@ struct ShelfCardView: View {
                         .aspectRatio(1, contentMode: .fit)
                 } else {
                     ArtworkView(url: url, cornerRadius: 10, isCircular: isCircular, pixelSize: 544)
-                        .frame(width: 148, height: 148)
+                        .frame(width: cardWidth, height: cardWidth)
                 }
                 Text(title)
                     .font(.subheadline.weight(.medium))
@@ -361,7 +389,7 @@ struct ShelfCardView: View {
                         .lineLimit(1)
                 }
             }
-            .frame(maxWidth: fluidWidth ? .infinity : 148, alignment: isCircular ? .center : .leading)
+            .frame(maxWidth: fluidWidth ? .infinity : cardWidth, alignment: isCircular ? .center : .leading)
         }
         .buttonStyle(.plain)
     }

@@ -197,7 +197,7 @@ struct SearchTabView: View {
                     filterPill(title: filterLabel(option), target: option)
                 }
             }
-            .padding(.horizontal, 16)
+            .duoHorizontalCarouselPadding(base: 16)
         }
     }
 

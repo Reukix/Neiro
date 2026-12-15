@@ -9,6 +9,7 @@ struct LibrarySectionView: View {
     let onNavigate: (NavigationRoute) -> Void
 
     @Environment(PlayerEngine.self) private var player
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     @State private var items: [ShelfItem] = []
     @State private var sorts: [LibrarySort] = []
@@ -18,10 +19,11 @@ struct LibrarySectionView: View {
     @State private var isLoadingMore = false
     @State private var errorMessage: String?
 
-    private let gridColumns = [
-        GridItem(.flexible(), spacing: 14),
-        GridItem(.flexible(), spacing: 14),
-    ]
+    private var isWide: Bool { horizontalSizeClass == .regular }
+
+    private var gridColumns: [GridItem] {
+        [GridItem(.adaptive(minimum: isWide ? 168 : 150), spacing: 16)]
+    }
 
     var body: some View {
         Group {
@@ -79,7 +81,7 @@ struct LibrarySectionView: View {
                             gridItemView(item)
                         }
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, DuoLayout.horizontalMargin(isWide: isWide))
                     .padding(.top, 12)
                     .padding(.bottom, player.current != nil ? 92 : 24)
 

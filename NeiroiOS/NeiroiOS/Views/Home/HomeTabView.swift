@@ -10,6 +10,10 @@ struct HomeTabView: View {
     @Environment(AppCoordinator.self) private var coordinator
     @Environment(PlayerEngine.self) private var player
     @Environment(ThemeStore.self) private var theme
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
+    private var isWide: Bool { horizontalSizeClass == .regular }
+    private var horizontalPadding: CGFloat { DuoLayout.horizontalMargin(isWide: isWide) }
 
     private struct CachedFeed {
         var shelves: [Shelf]
@@ -112,8 +116,8 @@ struct HomeTabView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Settings")
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 4)
+        .padding(.horizontal, horizontalPadding)
+        .duoVerticalBarTopPadding(standard: 4, verticalBar: 12)
     }
 
     private var moodChipBar: some View {
@@ -144,7 +148,7 @@ struct HomeTabView: View {
                     .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, 16)
+            .duoHorizontalCarouselPadding(base: horizontalPadding)
         }
     }
 
@@ -236,7 +240,12 @@ struct HomeTabView: View {
 
 /// Immediate lightweight placeholder skeleton shown below the mood chips while an uncached chip loads.
 private struct HomeFeedSkeleton: View {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var pulse = false
+
+    private var isWide: Bool { horizontalSizeClass == .regular }
+    private var horizontalPadding: CGFloat { DuoLayout.horizontalMargin(isWide: isWide) }
+    private var cardSize: CGFloat { isWide ? 168 : 148 }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
@@ -245,25 +254,25 @@ private struct HomeFeedSkeleton: View {
                     RoundedRectangle(cornerRadius: 6, style: .continuous)
                         .fill(.secondary.opacity(pulse ? 0.22 : 0.12))
                         .frame(width: 140, height: 20)
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, horizontalPadding)
 
                     ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 14) {
-                            ForEach(0..<3, id: \.self) { _ in
+                        HStack(spacing: isWide ? 16 : 14) {
+                            ForEach(0..<(isWide ? 5 : 3), id: \.self) { _ in
                                 VStack(alignment: .leading, spacing: 8) {
                                     RoundedRectangle(cornerRadius: 10, style: .continuous)
                                         .fill(.secondary.opacity(pulse ? 0.22 : 0.12))
-                                        .frame(width: 148, height: 148)
+                                        .frame(width: cardSize, height: cardSize)
                                     RoundedRectangle(cornerRadius: 4, style: .continuous)
                                         .fill(.secondary.opacity(pulse ? 0.20 : 0.10))
-                                        .frame(width: 118, height: 13)
+                                        .frame(width: cardSize * 0.8, height: 13)
                                     RoundedRectangle(cornerRadius: 4, style: .continuous)
                                         .fill(.secondary.opacity(pulse ? 0.15 : 0.08))
-                                        .frame(width: 82, height: 11)
+                                        .frame(width: cardSize * 0.55, height: 11)
                                 }
                             }
                         }
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, horizontalPadding)
                     }
                     .scrollDisabled(true)
                 }

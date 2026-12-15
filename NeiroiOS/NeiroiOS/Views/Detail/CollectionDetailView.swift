@@ -11,6 +11,7 @@ struct CollectionDetailView: View {
 
     @Environment(PlayerEngine.self) private var player
     @Environment(ThemeStore.self) private var theme
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     @State private var page: CollectionPage?
     @State private var tracks: [Track] = []
@@ -19,12 +20,20 @@ struct CollectionDetailView: View {
     @State private var isLoadingMore = false
     @State private var errorMessage: String?
     @State private var scrollOffset: CGFloat = 0
-    @State private var navTopInset: CGFloat = 104
+    @State private var navTopInset: CGFloat = 56
+    @State private var containerSize: CGSize = CGSize(width: 393, height: 844)
 
-    private let artworkSize: CGFloat = 204
+    private var isWide: Bool {
+        DuoLayout.isWide(width: containerSize.width, horizontalSizeClass: horizontalSizeClass)
+    }
+
+    private var artworkSize: CGFloat {
+        DuoLayout.isShortHeight(containerSize.height) ? 176 : 204
+    }
     private let artworkTopGap: CGFloat = 6
 
     private var mergeProgress: CGFloat {
+        if isWide { return scrollOffset > 80 ? 1 : 0 }
         let travel = max(navTopInset + artworkTopGap + artworkSize / 2 - 29.5, 80)
         return min(max(scrollOffset / travel, 0), 1)
     }
@@ -33,7 +42,7 @@ struct CollectionDetailView: View {
         ZStack(alignment: .top) {
             contentView
 
-            if let page {
+            if let page, !isWide {
                 DynamicIslandMergeOverlay(
                     artworkURL: page.thumbnails.last?.url ?? page.thumbnails.first?.url,
                     baseSize: artworkSize,
@@ -45,15 +54,20 @@ struct CollectionDetailView: View {
                 )
             }
         }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+            if size.width > 0 && size.height > 0 {
+                containerSize = size
+            }
+        }
         .navigationBarTitleDisplayMode(.inline)
         .toolbarVisibility(.visible, for: .navigationBar)
-        .toolbarBackground(mergeProgress > 0.85 ? .automatic : .hidden, for: .navigationBar)
+        .toolbarBackground((isWide || mergeProgress > 0.85) ? .automatic : .hidden, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .principal) {
                 Text(page?.title ?? initialTitle ?? "")
                     .font(.headline)
                     .lineLimit(1)
-                    .opacity(Double(min(max((mergeProgress - 0.78) / 0.22, 0), 1)))
+                    .opacity(isWide ? (scrollOffset > 140 ? 1 : 0) : Double(min(max((mergeProgress - 0.78) / 0.22, 0), 1)))
             }
         }
         .task {
@@ -76,11 +90,19 @@ struct CollectionDetailView: View {
                     .buttonStyle(.borderedProminent)
             }
         } else if let page {
+            let hPad = DuoLayout.horizontalMargin(isWide: isWide)
             ScrollView {
                 LazyVStack(spacing: 0) {
-                    headerMetadata(for: page)
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, 18)
+                    if isWide {
+                        wideHeader(for: page)
+                            .padding(.horizontal, hPad)
+                            .padding(.top, 12)
+                            .padding(.bottom, 22)
+                    } else {
+                        headerMetadata(for: page)
+                            .padding(.horizontal, hPad)
+                            .padding(.bottom, 18)
+                    }
 
                     ForEach(Array(tracks.enumerated()), id: \.offset) { idx, track in
                         VStack(spacing: 0) {
@@ -93,12 +115,12 @@ struct CollectionDetailView: View {
                                     Task { await removeTrack(track) }
                                 } : nil
                             )
-                            .padding(.horizontal, 16)
+                            .padding(.horizontal, hPad)
                             .padding(.vertical, 8)
 
                             if idx + 1 < tracks.count {
                                 Divider()
-                                    .padding(.leading, page.isAlbum ? 52 : 76)
+                                    .padding(.leading, hPad + (page.isAlbum ? 36 : 60))
                             }
                         }
                     }
@@ -125,6 +147,82 @@ struct CollectionDetailView: View {
             .refreshable {
                 await load()
             }
+        }
+    }
+
+    /// Side-by-side Apple Music-style album/playlist hero tailored for unfolded iPhone Duo & iPad.
+    private func wideHeader(for page: CollectionPage) -> some View {
+        HStack(alignment: .bottom, spacing: 24) {
+            ArtworkView(
+                url: page.thumbnails.last?.url ?? page.thumbnails.first?.url,
+                cornerRadius: 18,
+                pixelSize: 1080
+            )
+            .frame(width: 210, height: 210)
+            .shadow(color: .black.opacity(0.26), radius: 18, y: 10)
+
+            VStack(alignment: .leading, spacing: 10) {
+                Text(page.title)
+                    .font(.largeTitle.bold())
+                    .lineLimit(2)
+
+                if let primaryArtist = page.artists.first {
+                    if let artistID = primaryArtist.browseID {
+                        Button {
+                            onNavigate(.artist(browseID: artistID, name: primaryArtist.name))
+                        } label: {
+                            Text(page.artists.map(\.name).joined(separator: ", "))
+                                .font(.title3.weight(.semibold))
+                                .foregroundStyle(theme.accent)
+                        }
+                        .buttonStyle(.plain)
+                    } else {
+                        Text(page.artists.map(\.name).joined(separator: ", "))
+                            .font(.title3.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                let meta = [page.subtitle, page.summary].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+                if !meta.isEmpty {
+                    Text(meta)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+
+                if let desc = page.description, !desc.isEmpty {
+                    Text(desc)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(3)
+                }
+
+                HStack(spacing: 12) {
+                    Button {
+                        player.play(tracks, startingAt: 0)
+                    } label: {
+                        Label("Play", systemImage: "play.fill")
+                            .fontWeight(.semibold)
+                            .frame(minWidth: 132)
+                            .padding(.vertical, 7)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(tracks.isEmpty)
+
+                    Button {
+                        player.playShuffled(tracks)
+                    } label: {
+                        Label("Shuffle", systemImage: "shuffle")
+                            .fontWeight(.semibold)
+                            .frame(minWidth: 132)
+                            .padding(.vertical, 7)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(tracks.isEmpty)
+                }
+                .padding(.top, 4)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
