@@ -2,13 +2,15 @@ import Foundation
 import Observation
 import YTMKit
 
-enum NavigationRoute: Hashable {
+enum NavigationRoute: Hashable, Identifiable {
     case collection(browseID: String, title: String?)
     case artist(browseID: String, name: String?)
     case browse(browseID: String, params: String?, title: String?)
     case likedSongs
     case history
     case librarySection(LibrarySection, title: String)
+
+    var id: Self { self }
 }
 
 enum AppTab: Hashable {

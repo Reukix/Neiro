@@ -11,11 +11,35 @@ struct RootTabView: View {
     @Environment(LyricsStore.self) private var lyrics
     @Environment(AppCoordinator.self) private var coordinator
     @Environment(ThemeStore.self) private var theme
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+
+    @State private var rootSize: CGSize = CGSize(width: 393, height: 852)
+
+    /// Activates classic 3D Cover Flow mode when a standard iPhone rotates to landscape
+    /// (`verticalSizeClass == .compact`), while leaving unfolded iPhone Duo and iPad in adaptive tabs.
+    private var isPhoneLandscape: Bool {
+        verticalSizeClass == .compact && rootSize.width > rootSize.height
+    }
 
     var body: some View {
         @Bindable var coordinator = coordinator
 
-        tabViewWithMiniPlayer(selection: $coordinator.selectedTab)
+        ZStack {
+            tabViewWithMiniPlayer(selection: $coordinator.selectedTab)
+                .opacity(isPhoneLandscape ? 0 : 1)
+                .allowsHitTesting(!isPhoneLandscape)
+
+            if isPhoneLandscape {
+                LandscapeCoverFlowView(ytm: ytm)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeInOut(duration: 0.22), value: isPhoneLandscape)
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+            if size.width > 0 && size.height > 0 {
+                rootSize = size
+            }
+        }
         .fullScreenCover(isPresented: $coordinator.showNowPlaying) {
             NowPlayingSheet()
                 .environment(account)

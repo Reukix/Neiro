@@ -46,7 +46,6 @@ struct NowPlayingSheet: View {
 
     @State private var mode: PanelMode = .artwork
     @State private var rightPaneTab: RightPaneTab = .lyrics
-    @State private var backdropColor = Color(red: 0.14, green: 0.13, blue: 0.18)
     @State private var isScrubbing = false
     @State private var scrubValue: TimeInterval = 0
     @State private var sheetSize: CGSize = CGSize(width: 393, height: 844)
@@ -118,22 +117,11 @@ struct NowPlayingSheet: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .foregroundStyle(.white)
             .background {
-                UnevenRoundedRectangle(
-                    topLeadingRadius: sheetCornerRadius,
-                    bottomLeadingRadius: 0,
-                    bottomTrailingRadius: 0,
-                    topTrailingRadius: sheetCornerRadius,
-                    style: .continuous
+                AmbientArtworkBackdrop(
+                    artworkURL: player.current?.artworkURL,
+                    isPlaying: player.isPlaying,
+                    topCornerRadius: sheetCornerRadius
                 )
-                .fill(
-                    LinearGradient(
-                        colors: [backdropColor, NeiroTheme.deepBackdrop],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                .ignoresSafeArea()
-                .animation(.easeInOut(duration: 0.6), value: backdropColor)
             }
             .shadow(color: .black.opacity(dragOffset > 0 ? 0.45 : 0), radius: 24, y: -6)
             .scaleEffect(sheetScale, anchor: .bottom)
@@ -168,9 +156,6 @@ struct NowPlayingSheet: View {
             panelCollapsePull = 0
             dragLock = nil
             hasTriggeredUpHaptic = false
-        }
-        .task(id: player.current?.artworkURL) {
-            backdropColor = await NeiroTheme.dominantColor(from: player.current?.artworkURL)
         }
     }
 
@@ -227,32 +212,60 @@ struct NowPlayingSheet: View {
             leftPaneWidth = min(max(usableWidth * 0.44, 280), 420)
         }
 
-        let maxArtwork = min(leftPaneWidth - 40, max(150, sheetSize.height * 0.36))
+        let isUltraShort = sheetSize.height < 480
+        let maxArtwork = isUltraShort
+            ? min(114, max(88, sheetSize.height * 0.28))
+            : min(leftPaneWidth - 40, max(150, sheetSize.height * 0.36))
 
         return HStack(alignment: .center, spacing: hingeGap) {
             // Left pane: Artwork + track info + scrubber + transport + AirPlay
-            VStack(spacing: isShortHeight ? 12 : 18) {
-                Spacer(minLength: 4)
+            VStack(spacing: isUltraShort ? 10 : (isShortHeight ? 12 : 18)) {
+                Spacer(minLength: 2)
 
-                ArtworkView(url: song.artworkURL, cornerRadius: 18, pixelSize: 1080)
-                    .aspectRatio(1, contentMode: .fit)
-                    .frame(maxWidth: maxArtwork, maxHeight: maxArtwork)
-                    .scaleEffect(player.isPlaying ? 1.0 : 0.93)
-                    .animation(.spring(response: 0.45, dampingFraction: 0.78), value: player.isPlaying)
-                    .shadow(color: .black.opacity(0.42), radius: 22, y: 12)
+                if isUltraShort {
+                    // Compact iPhone landscape left pane: artwork beside song info so controls breathe.
+                    HStack(alignment: .center, spacing: 14) {
+                        ArtworkView(url: song.artworkURL, cornerRadius: 14, pixelSize: 544)
+                            .frame(width: maxArtwork, height: maxArtwork)
+                            .scaleEffect(player.isPlaying ? 1.0 : 0.94)
+                            .animation(.spring(response: 0.45, dampingFraction: 0.78), value: player.isPlaying)
+                            .shadow(color: .black.opacity(0.42), radius: 14, y: 8)
 
-                songTitleRow(song: song, horizontalPadding: 8)
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(song.title)
+                                .font(.headline.bold())
+                                .lineLimit(2)
+                            Text(song.artist)
+                                .font(.subheadline)
+                                .foregroundStyle(.white.opacity(0.74))
+                                .lineLimit(1)
+                            songTitleRow(song: song, horizontalPadding: 0, showText: false)
+                        }
+                    }
+                    .padding(.horizontal, 8)
+                } else {
+                    ArtworkView(url: song.artworkURL, cornerRadius: 18, pixelSize: 1080)
+                        .aspectRatio(1, contentMode: .fit)
+                        .frame(maxWidth: maxArtwork, maxHeight: maxArtwork)
+                        .scaleEffect(player.isPlaying ? 1.0 : 0.93)
+                        .animation(.spring(response: 0.45, dampingFraction: 0.78), value: player.isPlaying)
+                        .shadow(color: .black.opacity(0.42), radius: 22, y: 12)
+
+                    songTitleRow(song: song, horizontalPadding: 8)
+                }
 
                 controlsBlock(song: song, compact: true, horizontalPadding: 8)
 
-                HStack {
-                    AirPlayRoutePicker(activeTint: theme.accentUIColor)
-                        .frame(width: 44, height: 32)
-                    Spacer()
+                if !isUltraShort {
+                    HStack {
+                        AirPlayRoutePicker(activeTint: theme.accentUIColor)
+                            .frame(width: 44, height: 32)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 4)
                 }
-                .padding(.horizontal, 4)
 
-                Spacer(minLength: 4)
+                Spacer(minLength: 2)
             }
             .frame(width: leftPaneWidth)
             .contentShape(Rectangle())
