@@ -7,6 +7,7 @@ struct AddToPlaylistSheet: View {
     let ytm: YTMClient
 
     @Environment(AccountStore.self) private var account
+    @Environment(ThemeStore.self) private var theme
     @Environment(\.dismiss) private var dismiss
 
     @State private var holding: Set<String> = []
@@ -86,7 +87,7 @@ struct AddToPlaylistSheet: View {
                                         ProgressView()
                                     } else {
                                         Image(systemName: isIncluded ? "checkmark.circle.fill" : "circle")
-                                            .foregroundStyle(isIncluded ? NeiroTheme.moonGold : .secondary)
+                                            .foregroundStyle(isIncluded ? theme.accent : .secondary)
                                     }
                                 }
                             }

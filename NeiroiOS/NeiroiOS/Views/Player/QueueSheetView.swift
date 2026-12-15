@@ -6,6 +6,7 @@ import YTMKit
 struct QueueSheetView: View {
     @Environment(PlayerEngine.self) private var player
     @Environment(LyricsStore.self) private var lyrics
+    @Environment(ThemeStore.self) private var theme
 
     var body: some View {
         @Bindable var player = player
@@ -16,7 +17,7 @@ struct QueueSheetView: View {
                     Label("Autoplay Similar Songs", systemImage: "infinity")
                         .foregroundStyle(.white)
                 }
-                .tint(NeiroTheme.moonGold)
+                .tint(theme.accent)
                 .listRowBackground(Color.white.opacity(0.08))
             }
 
@@ -69,7 +70,7 @@ struct QueueSheetView: View {
                             player.clearUpcoming()
                         }
                         .font(.caption)
-                        .foregroundStyle(NeiroTheme.moonGold)
+                        .foregroundStyle(theme.accent)
                     }
                 }
             }

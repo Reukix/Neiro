@@ -5,6 +5,7 @@ struct MiniPlayerBar: View {
     let onOpen: () -> Void
 
     @Environment(PlayerEngine.self) private var player
+    @Environment(ThemeStore.self) private var theme
 
     var body: some View {
         if let song = player.current {
@@ -63,7 +64,7 @@ struct MiniPlayerBar: View {
                     ZStack(alignment: .leading) {
                         Rectangle().fill(.primary.opacity(0.08))
                         Rectangle()
-                            .fill(NeiroTheme.moonGold)
+                            .fill(theme.accent)
                             .frame(width: geo.size.width * progress)
                     }
                 }
@@ -85,6 +86,7 @@ struct GlassMiniPlayerAccessory: View {
     let onOpen: () -> Void
 
     @Environment(PlayerEngine.self) private var player
+    @Environment(ThemeStore.self) private var theme
     @Environment(\.tabViewBottomAccessoryPlacement) private var placement
 
     var body: some View {

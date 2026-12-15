@@ -7,6 +7,7 @@ struct SearchTabView: View {
 
     @Environment(PlayerEngine.self) private var player
     @Environment(AppCoordinator.self) private var coordinator
+    @Environment(ThemeStore.self) private var theme
 
     @State private var query = ""
     @State private var submittedQuery = ""
@@ -211,10 +212,10 @@ struct SearchTabView: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 6)
                 .background(
-                    active ? AnyShapeStyle(NeiroTheme.moonGold) : AnyShapeStyle(.secondary.opacity(0.14)),
+                    active ? AnyShapeStyle(theme.accent) : AnyShapeStyle(.secondary.opacity(0.14)),
                     in: Capsule()
                 )
-                .foregroundStyle(active ? Color.black : .primary)
+                .foregroundStyle(active ? theme.onAccent : .primary)
         }
         .buttonStyle(.plain)
     }

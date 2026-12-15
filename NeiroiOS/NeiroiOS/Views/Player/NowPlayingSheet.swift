@@ -15,6 +15,7 @@ struct NowPlayingSheet: View {
     @Environment(AccountStore.self) private var account
     @Environment(LyricsStore.self) private var lyrics
     @Environment(AppCoordinator.self) private var coordinator
+    @Environment(ThemeStore.self) private var theme
     @Environment(\.dismiss) private var dismiss
 
     @State private var mode: PanelMode = .artwork
@@ -98,7 +99,7 @@ struct NowPlayingSheet: View {
             } label: {
                 Image(systemName: player.sleepTimerOption == .off ? "moon" : "moon.fill")
                     .font(.headline)
-                    .foregroundStyle(player.sleepTimerOption == .off ? .white : NeiroTheme.moonGold)
+                    .foregroundStyle(player.sleepTimerOption == .off ? .white : theme.accent)
                     .frame(width: 36, height: 36)
                     .background(.white.opacity(0.1), in: Circle())
             }
@@ -143,7 +144,7 @@ struct NowPlayingSheet: View {
                     } label: {
                         Image(systemName: liked ? "hand.thumbsup.fill" : "hand.thumbsup")
                             .font(.title3)
-                            .foregroundStyle(liked ? NeiroTheme.moonGold : .white.opacity(0.85))
+                            .foregroundStyle(liked ? theme.accent : .white.opacity(0.85))
                             .frame(width: 38, height: 38)
                             .background(.white.opacity(0.1), in: Circle())
                     }
@@ -197,7 +198,7 @@ struct NowPlayingSheet: View {
                     }
                 } label: {
                     Image(systemName: liked ? "hand.thumbsup.fill" : "hand.thumbsup")
-                        .foregroundStyle(liked ? NeiroTheme.moonGold : .white.opacity(0.8))
+                        .foregroundStyle(liked ? theme.accent : .white.opacity(0.8))
                         .frame(width: 34, height: 34)
                 }
                 .buttonStyle(.plain)
@@ -233,7 +234,7 @@ struct NowPlayingSheet: View {
                         }
                     }
                 )
-                .tint(NeiroTheme.moonGold)
+                .tint(theme.accent)
                 .disabled(player.isLive || player.duration <= 0)
 
                 HStack {
@@ -263,7 +264,7 @@ struct NowPlayingSheet: View {
                 } label: {
                     Image(systemName: "shuffle")
                         .font(.body.weight(.semibold))
-                        .foregroundStyle(player.shuffleEnabled ? NeiroTheme.moonGold : .white.opacity(0.65))
+                        .foregroundStyle(player.shuffleEnabled ? theme.accent : .white.opacity(0.65))
                 }
                 .buttonStyle(.plain)
 
@@ -308,7 +309,7 @@ struct NowPlayingSheet: View {
                 } label: {
                     Image(systemName: player.repeatMode.systemImage)
                         .font(.body.weight(.semibold))
-                        .foregroundStyle(player.repeatMode == .off ? .white.opacity(0.65) : NeiroTheme.moonGold)
+                        .foregroundStyle(player.repeatMode == .off ? .white.opacity(0.65) : theme.accent)
                 }
                 .buttonStyle(.plain)
             }
@@ -346,16 +347,16 @@ struct NowPlayingSheet: View {
             } label: {
                 Image(systemName: "quote.bubble")
                     .font(.headline)
-                    .foregroundStyle(mode == .lyrics ? .black : .white.opacity(0.85))
+                    .foregroundStyle(mode == .lyrics ? theme.onAccent : .white.opacity(0.85))
                     .frame(width: 44, height: 34)
-                    .background(mode == .lyrics ? AnyShapeStyle(NeiroTheme.moonGold) : AnyShapeStyle(.clear), in: Capsule())
+                    .background(mode == .lyrics ? AnyShapeStyle(theme.accent) : AnyShapeStyle(.clear), in: Capsule())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Lyrics")
 
             Spacer()
 
-            AirPlayRoutePicker()
+            AirPlayRoutePicker(activeTint: theme.accentUIColor)
                 .frame(width: 44, height: 34)
 
             Spacer()
@@ -367,9 +368,9 @@ struct NowPlayingSheet: View {
             } label: {
                 Image(systemName: "list.bullet")
                     .font(.headline)
-                    .foregroundStyle(mode == .queue ? .black : .white.opacity(0.85))
+                    .foregroundStyle(mode == .queue ? theme.onAccent : .white.opacity(0.85))
                     .frame(width: 44, height: 34)
-                    .background(mode == .queue ? AnyShapeStyle(NeiroTheme.moonGold) : AnyShapeStyle(.clear), in: Capsule())
+                    .background(mode == .queue ? AnyShapeStyle(theme.accent) : AnyShapeStyle(.clear), in: Capsule())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Up Next")
@@ -394,13 +395,17 @@ struct NowPlayingSheet: View {
 }
 
 private struct AirPlayRoutePicker: UIViewRepresentable {
+    let activeTint: UIColor
+
     func makeUIView(context: Context) -> AVRoutePickerView {
         let picker = AVRoutePickerView()
         picker.tintColor = UIColor.white.withAlphaComponent(0.85)
-        picker.activeTintColor = UIColor(red: 0.949, green: 0.757, blue: 0.282, alpha: 1)
+        picker.activeTintColor = activeTint
         picker.prioritizesVideoDevices = false
         return picker
     }
 
-    func updateUIView(_ uiView: AVRoutePickerView, context: Context) {}
+    func updateUIView(_ uiView: AVRoutePickerView, context: Context) {
+        uiView.activeTintColor = activeTint
+    }
 }

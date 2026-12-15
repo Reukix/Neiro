@@ -7,6 +7,8 @@ import YTMKit
 final class LyricsStore {
     private static let sourceKey = "neiro.ios.lyricsSource"
     private static let translationKey = "neiro.ios.showLyricsTranslation"
+    private static let nowPlayingLyricsKey = "neiro.ios.nowPlayingLyrics"
+    private static let nowPlayingTranslationKey = "neiro.ios.nowPlayingLyricsTranslation"
 
     let ytm: YTMClient
 
@@ -16,6 +18,20 @@ final class LyricsStore {
     var showTranslation: Bool {
         didSet { UserDefaults.standard.set(showTranslation, forKey: Self.translationKey) }
     }
+    var showLiveLyricsInNowPlaying: Bool {
+        didSet {
+            UserDefaults.standard.set(showLiveLyricsInNowPlaying, forKey: Self.nowPlayingLyricsKey)
+            onLyricsChanged?()
+        }
+    }
+    var preferTranslationInNowPlaying: Bool {
+        didSet {
+            UserDefaults.standard.set(preferTranslationInNowPlaying, forKey: Self.nowPlayingTranslationKey)
+            onLyricsChanged?()
+        }
+    }
+
+    @ObservationIgnored var onLyricsChanged: (() -> Void)?
 
     private(set) var videoID: String?
     private(set) var lyrics: Lyrics?
@@ -38,6 +54,26 @@ final class LyricsStore {
         self.preference = defaults.string(forKey: Self.sourceKey)
             .flatMap(LyricsPreference.init) ?? .automatic
         self.showTranslation = defaults.object(forKey: Self.translationKey) as? Bool ?? true
+        self.showLiveLyricsInNowPlaying = defaults.object(forKey: Self.nowPlayingLyricsKey) as? Bool ?? true
+        self.preferTranslationInNowPlaying = defaults.object(forKey: Self.nowPlayingTranslationKey) as? Bool ?? false
+    }
+
+    /// Returns the active synced lyric line for Dynamic Island & Lock Screen Now Playing, or `nil`
+    /// when disabled, unsynced, before the first line, or during an instrumental pause.
+    func activeLyricLine(at position: TimeInterval) -> String? {
+        guard showLiveLyricsInNowPlaying,
+              let lyrics, lyrics.isSynced,
+              let index = lyrics.line(at: position + offset),
+              lyrics.lines.indices.contains(index) else { return nil }
+        let line = lyrics.lines[index]
+        let primary = line.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !primary.isEmpty else { return nil }
+        if preferTranslationInNowPlaying,
+           let translation = line.translation?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !translation.isEmpty {
+            return translation
+        }
+        return primary
     }
 
     func load(for song: QueueItem?, liveDuration: TimeInterval?) async {
@@ -61,6 +97,7 @@ final class LyricsStore {
             guard videoID == targetID, loadedKey == key else { return }
             lyrics = cached
             isLoading = false
+            onLyricsChanged?()
             return
         }
 
@@ -92,6 +129,7 @@ final class LyricsStore {
                 guard !Task.isCancelled, self.videoID == targetID, self.loadedKey == key else { return }
                 self.lyrics = fetched
                 self.isLoading = false
+                self.onLyricsChanged?()
             } catch {
                 guard !Task.isCancelled, self.videoID == targetID, self.loadedKey == key else { return }
                 self.errorMessage = error.localizedDescription
@@ -143,11 +181,13 @@ final class LyricsStore {
     func adjustOffset(by delta: Double) {
         guard let videoID else { return }
         offset = offsetStore.setOffset(offset + delta, for: videoID)
+        onLyricsChanged?()
     }
 
     func resetOffset() {
         guard let videoID else { return }
         offset = offsetStore.setOffset(0, for: videoID)
+        onLyricsChanged?()
     }
 
     func clearCache(reloading song: QueueItem?, liveDuration: TimeInterval?) async {

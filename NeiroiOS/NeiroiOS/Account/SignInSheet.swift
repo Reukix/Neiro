@@ -31,7 +31,6 @@ struct SignInSheet: View {
                 if isLoading {
                     ProgressView()
                         .progressViewStyle(.linear)
-                        .tint(NeiroTheme.moonGold)
                 }
             }
             .navigationTitle("Sign in to YouTube Music")

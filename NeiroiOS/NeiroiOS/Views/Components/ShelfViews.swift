@@ -8,6 +8,7 @@ struct ShelfSectionView: View {
     let onNavigate: (NavigationRoute) -> Void
 
     @Environment(PlayerEngine.self) private var player
+    @Environment(ThemeStore.self) private var theme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -124,7 +125,7 @@ struct ShelfSectionView: View {
     }
 
     private func accentColor(for argb: UInt32?) -> Color {
-        guard let argb else { return NeiroTheme.moonGold }
+        guard let argb else { return theme.accent }
         let r = Double((argb >> 16) & 0xFF) / 255.0
         let g = Double((argb >> 8) & 0xFF) / 255.0
         let b = Double(argb & 0xFF) / 255.0
@@ -137,6 +138,7 @@ struct ShelfCardView: View {
     let onNavigate: (NavigationRoute) -> Void
 
     @Environment(PlayerEngine.self) private var player
+    @Environment(ThemeStore.self) private var theme
 
     var body: some View {
         switch item {
@@ -183,7 +185,7 @@ struct ShelfCardView: View {
                 VStack(spacing: 8) {
                     Image(systemName: iconName(button.icon))
                         .font(.title2)
-                        .foregroundStyle(NeiroTheme.moonGold)
+                        .foregroundStyle(theme.accent)
                     Text(button.title)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)

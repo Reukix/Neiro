@@ -104,6 +104,9 @@ final class PlayerEngine {
     @ObservationIgnored private var sleepTask: Task<Void, Never>?
     @ObservationIgnored private var isLikedProvider: () -> Bool = { false }
     @ObservationIgnored private var onToggleLike: () -> Void = {}
+    @ObservationIgnored private var liveLyricProvider: ((TimeInterval) -> String?)?
+    @ObservationIgnored private var onTrackChanged: ((QueueItem?, QueueItem?, TimeInterval?) -> Void)?
+    @ObservationIgnored private var lastPublishedLyric: String?
 
     init(ytm: YTMClient) {
         self.ytm = ytm
@@ -147,6 +150,17 @@ final class PlayerEngine {
     func bindLikeActions(isLiked: @escaping () -> Bool, toggle: @escaping () -> Void) {
         isLikedProvider = isLiked
         onToggleLike = toggle
+        syncNowPlaying()
+    }
+
+    /// Connects live lyrics lookup and background track-change notifications so Dynamic Island & Lock
+    /// Screen lyrics stay synced even while the device is locked or the app is in the background.
+    func bindLyrics(
+        liveLine: @escaping (TimeInterval) -> String?,
+        onTrackChanged: @escaping (QueueItem?, QueueItem?, TimeInterval?) -> Void
+    ) {
+        liveLyricProvider = liveLine
+        self.onTrackChanged = onTrackChanged
         syncNowPlaying()
     }
 
@@ -384,7 +398,9 @@ final class PlayerEngine {
         duration = song.duration ?? 0
         isLive = false
         reportedCurrentTrack = false
+        lastPublishedLyric = nil
         audioSession.activate()
+        onTrackChanged?(song, upNext, song.duration)
 
         let deckIndex = activeDeck
         let cached = preloadedNext?.videoID == song.videoID ? preloadedNext?.stream : nil
@@ -489,6 +505,10 @@ final class PlayerEngine {
                 }
                 self.reportHistoryIfReady()
                 self.checkCrossfadeTrigger()
+                let liveLyric = self.isPlaying ? self.liveLyricProvider?(self.position) : nil
+                if liveLyric != self.lastPublishedLyric {
+                    self.syncNowPlaying()
+                }
             }
         }
 
@@ -564,8 +584,10 @@ final class PlayerEngine {
         duration = nextStream.duration ?? nextSong.duration ?? 0
         isLive = nextStream.isLive
         reportedCurrentTrack = false
+        lastPublishedLyric = nil
         attachObservers(to: incomingDeck)
         persistQueue()
+        onTrackChanged?(nextSong, upNext, duration)
         syncNowPlaying()
         schedulePreloadNext()
         topUpRadioIfNeeded()
@@ -678,13 +700,16 @@ final class PlayerEngine {
     }
 
     func syncNowPlaying() {
+        let liveLyric = isPlaying ? liveLyricProvider?(position) : nil
+        lastPublishedLyric = liveLyric
         nowPlaying.update(
             item: current,
             isPlaying: isPlaying,
             isLive: isLive,
             position: position,
             duration: duration,
-            isLiked: isLikedProvider()
+            isLiked: isLikedProvider(),
+            artistOverride: liveLyric
         )
     }
 

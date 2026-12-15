@@ -9,6 +9,7 @@ struct CollectionDetailView: View {
     let onNavigate: (NavigationRoute) -> Void
 
     @Environment(PlayerEngine.self) private var player
+    @Environment(ThemeStore.self) private var theme
 
     @State private var page: CollectionPage?
     @State private var tracks: [Track] = []
@@ -101,7 +102,7 @@ struct CollectionDetailView: View {
                         } label: {
                             Text(page.artists.map(\.name).joined(separator: ", "))
                                 .font(.headline)
-                                .foregroundStyle(NeiroTheme.moonGold)
+                                .foregroundStyle(theme.accent)
                         }
                         .buttonStyle(.plain)
                     } else {

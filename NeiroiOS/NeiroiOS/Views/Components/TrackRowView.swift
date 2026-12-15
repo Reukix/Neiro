@@ -11,6 +11,7 @@ struct TrackRowView: View {
     @Environment(PlayerEngine.self) private var player
     @Environment(AccountStore.self) private var account
     @Environment(AppCoordinator.self) private var coordinator
+    @Environment(ThemeStore.self) private var theme
 
     private var isCurrent: Bool { player.current?.videoID == track.videoID }
 
@@ -45,7 +46,7 @@ struct TrackRowView: View {
                     HStack(spacing: 5) {
                         Text(track.title)
                             .font(.body.weight(isCurrent ? .semibold : .regular))
-                            .foregroundStyle(isCurrent ? NeiroTheme.moonGold : .primary)
+                            .foregroundStyle(isCurrent ? theme.accent : .primary)
                             .lineLimit(1)
                         if track.isExplicit {
                             Image(systemName: "e.square.fill")

@@ -8,6 +8,7 @@ struct HomeTabView: View {
     @Environment(AccountStore.self) private var account
     @Environment(AppCoordinator.self) private var coordinator
     @Environment(PlayerEngine.self) private var player
+    @Environment(ThemeStore.self) private var theme
 
     @State private var chips: [MoodChip] = []
     @State private var selectedChip: MoodChip?
@@ -106,10 +107,10 @@ struct HomeTabView: View {
                             .padding(.horizontal, 14)
                             .padding(.vertical, 7)
                             .background(
-                                active ? AnyShapeStyle(NeiroTheme.moonGold) : AnyShapeStyle(.secondary.opacity(0.14)),
+                                active ? AnyShapeStyle(theme.accent) : AnyShapeStyle(.secondary.opacity(0.14)),
                                 in: Capsule()
                             )
-                            .foregroundStyle(active ? Color.black : .primary)
+                            .foregroundStyle(active ? theme.onAccent : .primary)
                     }
                     .buttonStyle(.plain)
                 }

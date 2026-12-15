@@ -10,6 +10,7 @@ struct RootTabView: View {
     @Environment(PlayerEngine.self) private var player
     @Environment(LyricsStore.self) private var lyrics
     @Environment(AppCoordinator.self) private var coordinator
+    @Environment(ThemeStore.self) private var theme
 
     var body: some View {
         @Bindable var coordinator = coordinator
@@ -21,11 +22,14 @@ struct RootTabView: View {
                 .environment(player)
                 .environment(lyrics)
                 .environment(coordinator)
+                .environment(theme)
+                .tint(theme.accent)
         }
         .sheet(isPresented: $coordinator.showSignIn) {
             SignInSheet { cookies in
                 Task { await account.signIn(cookies: cookies) }
             }
+            .tint(theme.accent)
         }
         .sheet(isPresented: $coordinator.showSettings) {
             SettingsSheet()
@@ -33,10 +37,14 @@ struct RootTabView: View {
                 .environment(player)
                 .environment(lyrics)
                 .environment(coordinator)
+                .environment(theme)
+                .tint(theme.accent)
         }
         .sheet(item: $coordinator.playlistPickerTrack) { track in
             AddToPlaylistSheet(track: track, ytm: ytm)
                 .environment(account)
+                .environment(theme)
+                .tint(theme.accent)
         }
     }
 

@@ -6,6 +6,7 @@ import YTMKit
 struct LyricsView: View {
     @Environment(PlayerEngine.self) private var player
     @Environment(LyricsStore.self) private var lyrics
+    @Environment(ThemeStore.self) private var theme
 
     var body: some View {
         VStack(spacing: 0) {
@@ -83,9 +84,9 @@ struct LyricsView: View {
             } label: {
                 Text("译")
                     .font(.caption.bold())
-                    .foregroundStyle(lyrics.showTranslation ? .black : .white.opacity(0.8))
+                    .foregroundStyle(lyrics.showTranslation ? theme.onAccent : .white.opacity(0.8))
                     .frame(width: 28, height: 28)
-                    .background(lyrics.showTranslation ? AnyShapeStyle(NeiroTheme.moonGold) : AnyShapeStyle(.white.opacity(0.12)),
+                    .background(lyrics.showTranslation ? AnyShapeStyle(theme.accent) : AnyShapeStyle(.white.opacity(0.12)),
                                 in: Circle())
             }
             .buttonStyle(.plain)
@@ -109,7 +110,7 @@ struct LyricsView: View {
                     } label: {
                         Text(LyricsOffsetStore.formatted(lyrics.offset))
                             .font(.caption.monospacedDigit().weight(lyrics.offset == 0 ? .regular : .semibold))
-                            .foregroundStyle(lyrics.offset == 0 ? .white.opacity(0.75) : NeiroTheme.moonGold)
+                            .foregroundStyle(lyrics.offset == 0 ? .white.opacity(0.75) : theme.accent)
                             .frame(minWidth: 42)
                     }
                     .buttonStyle(.plain)

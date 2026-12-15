@@ -91,7 +91,8 @@ final class NowPlayingBridge {
         isLive: Bool,
         position: TimeInterval,
         duration: TimeInterval,
-        isLiked: Bool
+        isLiked: Bool,
+        artistOverride: String? = nil
     ) {
         let center = MPNowPlayingInfoCenter.default()
         guard let item else {
@@ -105,13 +106,19 @@ final class NowPlayingBridge {
 
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: item.title,
-            MPMediaItemPropertyArtist: item.artist,
+            MPMediaItemPropertyArtist: artistOverride ?? item.artist,
             MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
             MPNowPlayingInfoPropertyIsLiveStream: isLive,
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: position,
         ]
-        if let album = item.album {
+        if artistOverride != nil {
+            if !item.artist.isEmpty {
+                info[MPMediaItemPropertyAlbumTitle] = item.album.map { "\(item.artist) — \($0)" } ?? item.artist
+            } else if let album = item.album {
+                info[MPMediaItemPropertyAlbumTitle] = album
+            }
+        } else if let album = item.album {
             info[MPMediaItemPropertyAlbumTitle] = album
         }
         if duration > 0 && !isLive {

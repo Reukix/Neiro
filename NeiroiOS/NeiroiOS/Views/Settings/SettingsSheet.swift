@@ -5,14 +5,20 @@ struct SettingsSheet: View {
     @Environment(AccountStore.self) private var account
     @Environment(PlayerEngine.self) private var player
     @Environment(LyricsStore.self) private var lyrics
+    @Environment(ThemeStore.self) private var theme
     @Environment(AppCoordinator.self) private var coordinator
     @Environment(\.dismiss) private var dismiss
 
     @State private var clearedNotice = false
 
+    private let selectablePresets: [ThemePreset] = [
+        .appleRed, .moonGold, .coralOrange, .oceanBlue, .irisPurple, .emeraldGreen, .sakuraPink,
+    ]
+
     var body: some View {
         @Bindable var player = player
         @Bindable var lyrics = lyrics
+        @Bindable var theme = theme
 
         NavigationStack {
             Form {
@@ -36,8 +42,8 @@ struct SettingsSheet: View {
                                     .font(.caption2.bold())
                                     .padding(.horizontal, 8)
                                     .padding(.vertical, 3)
-                                    .background(NeiroTheme.moonGold.opacity(0.2), in: Capsule())
-                                    .foregroundStyle(NeiroTheme.moonGold)
+                                    .background(theme.accent.opacity(0.18), in: Capsule())
+                                    .foregroundStyle(theme.accent)
                             }
                         }
 
@@ -68,6 +74,49 @@ struct SettingsSheet: View {
                     }
                 }
 
+                Section("Appearance") {
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack {
+                            Text("Accent Color")
+                            Spacer()
+                            Text(theme.preset.displayName)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 12) {
+                                ForEach(selectablePresets) { preset in
+                                    let selected = theme.preset == preset
+                                    Button {
+                                        theme.preset = preset
+                                    } label: {
+                                        ZStack {
+                                            Circle()
+                                                .fill(preset.swatchColor)
+                                                .frame(width: 30, height: 30)
+                                            if selected {
+                                                Circle()
+                                                    .strokeBorder(preset.swatchColor, lineWidth: 2)
+                                                    .frame(width: 38, height: 38)
+                                                Image(systemName: "checkmark")
+                                                    .font(.caption.bold())
+                                                    .foregroundStyle(preset == .moonGold ? .black : .white)
+                                            }
+                                        }
+                                        .frame(width: 40, height: 40)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel(preset.displayName)
+                                }
+                            }
+                            .padding(.vertical, 2)
+                        }
+                    }
+
+                    ColorPicker("Custom Color", selection: $theme.customColor, supportsOpacity: false)
+                }
+
                 Section("Lyrics") {
                     Picker("Lyrics Source", selection: $lyrics.preference) {
                         ForEach(LyricsPreference.allCases, id: \.self) { pref in
@@ -76,6 +125,12 @@ struct SettingsSheet: View {
                     }
 
                     Toggle("Show Chinese Translations", isOn: $lyrics.showTranslation)
+
+                    Toggle("Live Lyrics in Dynamic Island", isOn: $lyrics.showLiveLyricsInNowPlaying)
+
+                    if lyrics.showLiveLyricsInNowPlaying {
+                        Toggle("Prefer Translation in Dynamic Island", isOn: $lyrics.preferTranslationInNowPlaying)
+                    }
 
                     Button {
                         Task {
