@@ -85,3 +85,16 @@ struct EqualizerBars: View {
         .foregroundStyle(NeiroTheme.moonGold)
     }
 }
+
+extension ToolbarContent {
+    /// Removes iOS 26/27's automatic circular Liquid Glass platter around custom circular toolbar items
+    /// like the user's profile avatar so it doesn't render a double circle.
+    @ToolbarContentBuilder
+    func hideSharedGlassBackground() -> some ToolbarContent {
+        if #available(iOS 26, *) {
+            sharedBackgroundVisibility(.hidden)
+        } else {
+            self
+        }
+    }
+}

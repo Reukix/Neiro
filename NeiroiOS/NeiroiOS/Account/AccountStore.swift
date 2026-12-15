@@ -10,6 +10,8 @@ final class AccountStore {
 
     let ytm: YTMClient
 
+    private(set) var isSignedIn = false
+    private(set) var sessionVersion = 0
     private(set) var info: AccountInfo?
     private(set) var channels: [BrandChannel] = []
     private(set) var activePageID: String?
@@ -17,8 +19,6 @@ final class AccountStore {
     private(set) var likedVideoIDs: Set<String> = []
     private(set) var editablePlaylists: [PlaylistCard] = []
     private(set) var lastError: String?
-
-    var isSignedIn: Bool { session != nil }
 
     @ObservationIgnored private var session: YouTubeSession?
 
@@ -59,6 +59,8 @@ final class AccountStore {
         KeychainStore.set(nil, for: Self.cookiesKey)
         UserDefaults.standard.removeObject(forKey: Self.pageIDKey)
         await ytm.setAuth(nil)
+        isSignedIn = false
+        sessionVersion += 1
     }
 
     private func activate(cookies: String, pageID: String?, persist: Bool) async {
@@ -73,6 +75,8 @@ final class AccountStore {
         activePageID = pageID
         await ytm.setAuth(ytSession)
         await ytSession.startRotating()
+        isSignedIn = true
+        sessionVersion += 1
 
         do {
             async let accountTask = ytm.account()

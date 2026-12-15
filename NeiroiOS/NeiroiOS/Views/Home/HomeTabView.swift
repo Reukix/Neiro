@@ -62,21 +62,31 @@ struct HomeTabView: View {
         }
         .navigationTitle("Home")
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    coordinator.showSettings = true
-                } label: {
-                    if let photo = account.info?.photo {
+            if let photo = account.info?.photo {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        coordinator.showSettings = true
+                    } label: {
                         ArtworkView(url: photo, isCircular: true)
-                            .frame(width: 28, height: 28)
-                    } else {
+                            .frame(width: 34, height: 34)
+                            .overlay(Circle().strokeBorder(.primary.opacity(0.15), lineWidth: 0.5))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Settings")
+                }
+                .hideSharedGlassBackground()
+            } else {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        coordinator.showSettings = true
+                    } label: {
                         Image(systemName: account.isSignedIn ? "person.crop.circle.fill" : "gearshape")
                     }
+                    .accessibilityLabel("Settings")
                 }
-                .accessibilityLabel("Settings")
             }
         }
-        .task(id: account.info?.handle ?? (account.isSignedIn ? "signedIn" : "guest")) {
+        .task(id: account.sessionVersion) {
             await loadHome(chip: selectedChip)
         }
     }

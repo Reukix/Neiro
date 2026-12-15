@@ -145,7 +145,7 @@ struct LibraryTabView: View {
                 }
             }
         }
-        .task(id: account.isSignedIn) {
+        .task(id: account.sessionVersion) {
             if account.isSignedIn {
                 await loadPlaylists()
             } else {

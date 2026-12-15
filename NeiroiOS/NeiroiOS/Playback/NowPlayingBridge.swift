@@ -11,19 +11,25 @@ final class NowPlayingBridge {
     private var cachedArtwork: MPMediaItemArtwork?
     private var handlersInstalled = false
 
-    struct Actions {
-        let play: @MainActor () -> Void
-        let pause: @MainActor () -> Void
-        let toggle: @MainActor () -> Void
-        let next: @MainActor () -> Void
-        let previous: @MainActor () -> Void
-        let seek: @MainActor (TimeInterval) -> Void
-        let toggleLike: @MainActor () -> Void
+    struct Actions: Sendable {
+        let play: @MainActor @Sendable () -> Void
+        let pause: @MainActor @Sendable () -> Void
+        let toggle: @MainActor @Sendable () -> Void
+        let next: @MainActor @Sendable () -> Void
+        let previous: @MainActor @Sendable () -> Void
+        let seek: @MainActor @Sendable (TimeInterval) -> Void
+        let toggleLike: @MainActor @Sendable () -> Void
     }
 
     func installCommands(_ actions: Actions) {
         guard !handlersInstalled else { return }
         handlersInstalled = true
+        Self.installRemoteTargets(actions)
+    }
+
+    /// Installed from a `nonisolated` context so MediaPlayer's internal queues never hit Swift 6
+    /// `@MainActor` runtime executor assertions on callback entry.
+    nonisolated private static func installRemoteTargets(_ actions: Actions) {
         let center = MPRemoteCommandCenter.shared()
 
         center.playCommand.isEnabled = true
@@ -71,6 +77,12 @@ final class NowPlayingBridge {
             Task { @MainActor in actions.toggleLike() }
             return .success
         }
+    }
+
+    /// `MPMediaItemArtwork`'s requestHandler is called on MediaPlayer's background `accessQueue`,
+    /// so it MUST be created from a `nonisolated` function without `@MainActor` isolation.
+    nonisolated private static func makeArtwork(_ image: UIImage) -> MPMediaItemArtwork {
+        MPMediaItemArtwork(boundsSize: image.size) { _ in image }
     }
 
     func update(
@@ -121,7 +133,7 @@ final class NowPlayingBridge {
                 guard let (data, _) = try? await URLSession.shared.data(from: url),
                       let image = UIImage(data: data),
                       !Task.isCancelled else { return }
-                let artwork = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+                let artwork = Self.makeArtwork(image)
                 guard let self, self.artworkURL == url else { return }
                 self.cachedArtwork = artwork
                 var current = MPNowPlayingInfoCenter.default().nowPlayingInfo ?? [:]

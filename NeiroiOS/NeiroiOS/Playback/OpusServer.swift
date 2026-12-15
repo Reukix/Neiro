@@ -115,10 +115,13 @@ final class OpusServer {
         let status = body != nil ? "200 OK" : stream != nil ? "502 Bad Gateway" : "404 Not Found"
         let header = "HTTP/1.1 \(status)\r\nContent-Type: \(mimeType)\r\nContent-Length: \(body?.count ?? 0)\r\n"
             + "Connection: close\r\n\r\n"
-        connection.send(
-            content: Data(header.utf8) + (body ?? Data()),
-            completion: .contentProcessed { _ in connection.cancel() }
-        )
+        Self.sendAndClose(Data(header.utf8) + (body ?? Data()), on: connection)
+    }
+
+    nonisolated private static func sendAndClose(_ payload: Data, on connection: NWConnection) {
+        connection.send(content: payload, completion: .contentProcessed { _ in
+            connection.cancel()
+        })
     }
 
     private func segmentFailed(_ name: String, error: any Error) async {
