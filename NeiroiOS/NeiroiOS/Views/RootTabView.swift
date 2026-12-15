@@ -14,7 +14,35 @@ struct RootTabView: View {
     var body: some View {
         @Bindable var coordinator = coordinator
 
-        TabView(selection: $coordinator.selectedTab) {
+        tabViewWithMiniPlayer(selection: $coordinator.selectedTab)
+        .fullScreenCover(isPresented: $coordinator.showNowPlaying) {
+            NowPlayingSheet()
+                .environment(account)
+                .environment(player)
+                .environment(lyrics)
+                .environment(coordinator)
+        }
+        .sheet(isPresented: $coordinator.showSignIn) {
+            SignInSheet { cookies in
+                Task { await account.signIn(cookies: cookies) }
+            }
+        }
+        .sheet(isPresented: $coordinator.showSettings) {
+            SettingsSheet()
+                .environment(account)
+                .environment(player)
+                .environment(lyrics)
+                .environment(coordinator)
+        }
+        .sheet(item: $coordinator.playlistPickerTrack) { track in
+            AddToPlaylistSheet(track: track, ytm: ytm)
+                .environment(account)
+        }
+    }
+
+    @ViewBuilder
+    private func tabViewWithMiniPlayer(selection: Binding<AppTab>) -> some View {
+        let tabs = TabView(selection: selection) {
             Tab("Home", systemImage: "house.fill", value: AppTab.home) {
                 tabStack { path in
                     HomeTabView(ytm: ytm) { route in path.wrappedValue.append(route) }
@@ -39,37 +67,26 @@ struct RootTabView: View {
                 }
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if player.current != nil {
-                MiniPlayerBar {
-                    coordinator.showNowPlaying = true
+
+        if #available(iOS 26.1, *) {
+            tabs
+                .tabBarMinimizeBehavior(.onScrollDown)
+                .tabViewBottomAccessory(isEnabled: player.current != nil) {
+                    GlassMiniPlayerAccessory {
+                        coordinator.showNowPlaying = true
+                    }
                 }
-                .padding(.horizontal, 12)
-                .padding(.bottom, 54)
-            }
-        }
-        .fullScreenCover(isPresented: $coordinator.showNowPlaying) {
-            NowPlayingSheet()
-                .environment(account)
-                .environment(player)
-                .environment(lyrics)
-                .environment(coordinator)
-        }
-        .sheet(isPresented: $coordinator.showSignIn) {
-            SignInSheet { cookies in
-                Task { await account.signIn(cookies: cookies) }
-            }
-        }
-        .sheet(isPresented: $coordinator.showSettings) {
-            SettingsSheet()
-                .environment(account)
-                .environment(player)
-                .environment(lyrics)
-                .environment(coordinator)
-        }
-        .sheet(item: $coordinator.playlistPickerTrack) { track in
-            AddToPlaylistSheet(track: track, ytm: ytm)
-                .environment(account)
+        } else {
+            tabs
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if player.current != nil {
+                        MiniPlayerBar {
+                            coordinator.showNowPlaying = true
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.bottom, 54)
+                    }
+                }
         }
     }
 
