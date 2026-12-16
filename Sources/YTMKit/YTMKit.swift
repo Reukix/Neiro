@@ -28,15 +28,29 @@ public actor YTMClient {
 
     /// - Parameters:
     ///   - session: what every request goes through; cookies are never stored or sent by it.
-    ///   - hl, gl: language and country of titles and results.
+    ///   - hl, gl: language and country of titles and results (unsupported regions fall back to `"US"`).
     ///   - timeZone: sent as the web client does (YouTube Music uses it for "today" and history).
     ///   - restrictedMode: YouTube's Restricted Mode, which leaves explicit songs out.
     public init(session: URLSession = .shared, hl: String = "en", gl: String = "US",
                 timeZone: TimeZone = .current, restrictedMode: Bool = false, auth: (any InnerTubeAuth)? = nil) {
         self.session = session
-        self.context = RequestContext(hl: hl, gl: gl, timeZone: timeZone, restricted: restrictedMode)
+        self.context = RequestContext(
+            hl: RequestContext.normalizedLanguage(hl),
+            gl: RequestContext.normalizedRegion(gl),
+            timeZone: timeZone,
+            restricted: restrictedMode
+        )
         self.auth = auth
         self.solver = ChallengeSolver(session: session)
+    }
+
+    /// Initializes a client whose `hl` and `gl` follow `locale`, normalized for InnerTube
+    /// (e.g. `zh-Hans-CN` → `hl: "zh-CN"`, `gl: "US"` since YouTube Music rejects `gl: "CN"`).
+    public init(session: URLSession = .shared, locale: Locale,
+                timeZone: TimeZone = .current, restrictedMode: Bool = false, auth: (any InnerTubeAuth)? = nil) {
+        let resolved = RequestContext.resolved(locale: locale)
+        self.init(session: session, hl: resolved.hl, gl: resolved.gl,
+                  timeZone: timeZone, restrictedMode: restrictedMode, auth: auth)
     }
 
     /// Sign in (a session) or out (nil); takes effect from the next request. What was learned

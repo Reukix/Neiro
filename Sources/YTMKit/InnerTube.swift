@@ -204,7 +204,7 @@ extension YTMClient {
     func send(_ request: URLRequest, signedBy auth: (any InnerTubeAuth)? = nil) async throws -> JSON {
         let (data, response): (Data, URLResponse)
         do {
-            (data, response) = try await session.data(for: request)
+            (data, response) = try await dataWithTLSRetry(for: request)
         } catch let error as URLError where error.code == .cancelled {
             throw CancellationError()   // a cancelled task's request: so callers can tell it from a failure
         }
@@ -218,6 +218,36 @@ extension YTMClient {
             throw YTMError.http(status: http.statusCode, message: message)
         }
         do { return try JSON(data: data) } catch { throw YTMError.badResponse("not JSON") }
+    }
+
+    /// Performs `session.data(for:)`, retrying once on a fresh ephemeral session when the TLS
+    /// handshake fails (`NSURLErrorSecureConnectionFailed`, -1200). Behind proxies where UDP/QUIC
+    /// fails after Google's `Alt-Svc: h3` upgrade, or after a proxy route switch leaves a stale
+    /// socket in the pool, a clean TCP TLS retry recovers without resending any HTTP payload.
+    private func dataWithTLSRetry(for request: URLRequest) async throws -> (Data, URLResponse) {
+        do {
+            return try await session.data(for: request)
+        } catch let error as URLError where error.code == .secureConnectionFailed {
+            if session !== URLSession.shared {
+                await session.reset()
+            }
+            let fresh = Self.ephemeralRetrySession(basedOn: session)
+            defer { fresh.finishTasksAndInvalidate() }
+            var retryRequest = request
+            retryRequest.cachePolicy = .reloadIgnoringLocalCacheData
+            retryRequest.assumesHTTP3Capable = false
+            return try await fresh.data(for: retryRequest)
+        }
+    }
+
+    private static func ephemeralRetrySession(basedOn session: URLSession) -> URLSession {
+        let config = URLSessionConfiguration.ephemeral
+        config.httpShouldSetCookies = false
+        config.httpCookieAcceptPolicy = .never
+        config.urlCache = nil
+        config.protocolClasses = session.configuration.protocolClasses
+        config.timeoutIntervalForRequest = session.configuration.timeoutIntervalForRequest
+        return URLSession(configuration: config)
     }
 
     /// Signed-in answers say whether they were answered as someone: `logged_in` `"0"` in
@@ -301,4 +331,99 @@ struct RequestContext: Sendable {
     /// Restricted Mode (`user.enableSafetyMode`, as youtube.com sends it): YouTube leaves explicit
     /// songs out of search, Home, radios and the rest of what it lists.
     var restricted = false
+
+    /// ISO 3166-1 alpha-2 regions where YouTube Music is available. Passing an unsupported code
+    /// such as `CN` or `RU` causes `WEB_REMIX` (`/youtubei/v1/browse`) to fail with HTTP 400
+    /// ("Request contains an invalid argument.").
+    static let supportedRegions: Set<String> = [
+        "DZ", "AS", "AR", "AW", "AU", "AT", "AZ",
+        "BH", "BD", "BY", "BE", "BM", "BO", "BA", "BR", "BG",
+        "KH", "CA", "KY", "CL", "CO", "CR", "HR", "CY", "CZ",
+        "DK", "DO",
+        "EC", "EG", "SV", "EE",
+        "FI", "FR", "GF", "PF",
+        "GE", "DE", "GH", "GR", "GP", "GU", "GT",
+        "HN", "HK", "HU",
+        "IS", "IN", "ID", "IQ", "IE", "IL", "IT",
+        "JM", "JP", "JO",
+        "KZ", "KE", "KW",
+        "LA", "LV", "LB", "LY", "LI", "LT", "LU",
+        "MY", "MT", "MX", "MA",
+        "NP", "NL", "NZ", "NI", "NG", "MK", "MP", "NO",
+        "OM",
+        "PK", "PA", "PG", "PY", "PE", "PH", "PL", "PT", "PR",
+        "QA",
+        "RE", "RO",
+        "SA", "SN", "RS", "SG", "SK", "SI", "ZA", "KR", "ES", "LK", "SE", "CH",
+        "TW", "TZ", "TH", "TN", "TR", "TC",
+        "VI", "UG", "UA", "AE", "GB", "US", "UY",
+        "VE", "VN",
+        "YE",
+        "ZW",
+    ]
+
+    /// Normalizes a country code (`gl`) for InnerTube, falling back to `"US"` when unsupported or malformed.
+    static func normalizedRegion(_ raw: String?) -> String {
+        let code = (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        return supportedRegions.contains(code) ? code : "US"
+    }
+
+    /// Normalizes a language tag (`hl`) for InnerTube. YouTube expects `zh-CN` / `zh-TW` / `zh-HK`
+    /// rather than bare `zh` or script-only `zh-Hans`/`zh-Hant`.
+    static func normalizedLanguage(_ raw: String?, script: String? = nil, region: String? = nil) -> String {
+        let cleaned = (raw ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "_", with: "-")
+        guard !cleaned.isEmpty else { return "en" }
+
+        let parts = cleaned.split(separator: "-").map(String.init)
+        let primary = parts[0].lowercased()
+        let parsedScript = script ?? parts.dropFirst().first { $0.count == 4 }
+        let parsedRegion = region ?? parts.dropFirst().first {
+            $0.count == 2 || ($0.count == 3 && $0.allSatisfy(\.isNumber))
+        }
+        let upperRegion = parsedRegion?.uppercased()
+
+        switch primary {
+        case "zh":
+            let lowerScript = parsedScript?.lowercased()
+            if lowerScript == "hans" { return "zh-CN" }
+            if lowerScript == "hant" {
+                return (upperRegion == "HK" || upperRegion == "MO") ? "zh-HK" : "zh-TW"
+            }
+            switch upperRegion {
+            case "HK", "MO": return "zh-HK"
+            case "TW": return "zh-TW"
+            default: return "zh-CN"
+            }
+        case "pt":
+            return upperRegion == "PT" ? "pt-PT" : "pt"
+        case "en":
+            return upperRegion == "GB" ? "en-GB" : "en"
+        case "fr":
+            return upperRegion == "CA" ? "fr-CA" : "fr"
+        case "es":
+            return upperRegion == "419" ? "es-419" : "es"
+        case "nb":
+            return "no"
+        case "tl":
+            return "fil"
+        default:
+            if (primary.count == 2 || primary.count == 3), primary.allSatisfy(\.isLetter) {
+                return primary
+            }
+            return "en"
+        }
+    }
+
+    /// Resolves InnerTube `(hl, gl)` from a Foundation `Locale`.
+    static func resolved(locale: Locale) -> (hl: String, gl: String) {
+        let lang = locale.language.languageCode?.identifier
+        let script = locale.language.script?.identifier
+        let region = locale.region?.identifier ?? locale.language.region?.identifier
+        return (
+            hl: normalizedLanguage(lang, script: script, region: region),
+            gl: normalizedRegion(region)
+        )
+    }
 }

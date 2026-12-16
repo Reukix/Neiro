@@ -173,3 +173,17 @@
 "Share Poster" = "分享海报";
 "Title" = "标题";
 "Description" = "简介";
+"YouTube Music answered HTTP %lld." = "YouTube Music 返回了 HTTP %lld 错误。";
+"YouTube Music answered HTTP %lld: %@" = "YouTube Music 返回了 HTTP %lld：%@";
+"YouTube Music sent an answer Neiro can't read (%@)." = "YouTube Music 返回了 Neiro 无法解析的数据（%@）。";
+"YouTube wants you to sign in to play this: %@" = "YouTube 要求登录后才能播放此内容：%@";
+"This song is age-restricted. Age-restricted songs need a signed-in Premium account, and Neiro doesn't support that yet." = "此歌曲存在年龄限制，需要登录 Premium 账号，Neiro 暂不支持播放此类曲目。";
+"This song is for YouTube Music Premium members only." = "此歌曲仅限 YouTube Music Premium 会员播放。";
+"This song can't be played: %@" = "无法播放此歌曲：%@";
+"YouTube didn't offer a playable audio stream for this song." = "YouTube 未提供此歌曲的可播放音频流。";
+"YouTube Music doesn't have this any more." = "YouTube Music 上已找不到此内容。";
+"You're signed out of YouTube. Sign in again." = "你的 YouTube 登录状态已失效，请重新登录。";
+"YouTube Music didn't make the change (%@)." = "YouTube Music 未应用此更改（%@）。";
+"YouTube only streams this one here (a live stream, or no file it will hand over), so it can't be downloaded." = "YouTube 在当前地区仅提供流媒体（直播或无直链文件），因此无法下载。";
+"YouTube stopped sending the file part way. Try again later." = "YouTube 中途断开了文件传输，请稍后重试。";
+"Just now" = "刚刚";

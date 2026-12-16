@@ -12,9 +12,12 @@ struct NeiroiOSApp: App {
     @State private var coordinator = AppCoordinator()
 
     init() {
-        let lang = Locale.current.language.languageCode?.identifier ?? "en"
-        let region = Locale.current.region?.identifier ?? "US"
-        let client = YTMClient(hl: lang, gl: region)
+        let sessionConfig = URLSessionConfiguration.ephemeral
+        sessionConfig.httpShouldSetCookies = false
+        sessionConfig.httpCookieAcceptPolicy = .never
+        sessionConfig.urlCache = nil
+        let ytmSession = URLSession(configuration: sessionConfig)
+        let client = YTMClient(session: ytmSession, locale: .current)
         let accountStore = AccountStore(ytm: client)
         let playerEngine = PlayerEngine(ytm: client)
         let lyricsStore = LyricsStore(ytm: client)

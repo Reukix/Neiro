@@ -232,4 +232,135 @@ func fixture(_ name: String) throws -> JSON {
         #expect(client["hl"] == "en" && client["gl"] == "US")
         #expect(client["timeZone"] == "GMT" && client["utcOffsetMinutes"] == 0)
     }
+
+    @Test func localeNormalization() async {
+        // Unsupported regions fall back to US so WEB_REMIX doesn't answer HTTP 400.
+        #expect(RequestContext.normalizedRegion("CN") == "US")
+        #expect(RequestContext.normalizedRegion("cn") == "US")
+        #expect(RequestContext.normalizedRegion("RU") == "US")
+        #expect(RequestContext.normalizedRegion("MO") == "US")
+        #expect(RequestContext.normalizedRegion("") == "US")
+        #expect(RequestContext.normalizedRegion(nil) == "US")
+        #expect(RequestContext.normalizedRegion("jp") == "JP")
+        #expect(RequestContext.normalizedRegion("HK") == "HK")
+        #expect(RequestContext.normalizedRegion("TW") == "TW")
+        #expect(RequestContext.normalizedRegion("GB") == "GB")
+
+        // Language tags normalize Chinese script/region and standard subtags.
+        #expect(RequestContext.normalizedLanguage("zh") == "zh-CN")
+        #expect(RequestContext.normalizedLanguage("zh-Hans") == "zh-CN")
+        #expect(RequestContext.normalizedLanguage("zh_Hans_CN") == "zh-CN")
+        #expect(RequestContext.normalizedLanguage("zh-Hans-HK") == "zh-CN")
+        #expect(RequestContext.normalizedLanguage("zh-Hant") == "zh-TW")
+        #expect(RequestContext.normalizedLanguage("zh-Hant-TW") == "zh-TW")
+        #expect(RequestContext.normalizedLanguage("zh-Hant-HK") == "zh-HK")
+        #expect(RequestContext.normalizedLanguage("zh-Hant-MO") == "zh-HK")
+        #expect(RequestContext.normalizedLanguage("zh", script: "Hant", region: "CN") == "zh-TW")
+        #expect(RequestContext.normalizedLanguage("pt-PT") == "pt-PT")
+        #expect(RequestContext.normalizedLanguage("pt-BR") == "pt")
+        #expect(RequestContext.normalizedLanguage("en-GB") == "en-GB")
+        #expect(RequestContext.normalizedLanguage("en-US") == "en")
+        #expect(RequestContext.normalizedLanguage("nb") == "no")
+        #expect(RequestContext.normalizedLanguage("tl") == "fil")
+        #expect(RequestContext.normalizedLanguage("") == "en")
+
+        let cn = RequestContext.resolved(locale: Locale(identifier: "zh_Hans_CN"))
+        #expect(cn.hl == "zh-CN" && cn.gl == "US")
+        let tw = RequestContext.resolved(locale: Locale(identifier: "zh_Hant_TW"))
+        #expect(tw.hl == "zh-TW" && tw.gl == "TW")
+        let hk = RequestContext.resolved(locale: Locale(identifier: "zh_Hant_HK"))
+        #expect(hk.hl == "zh-HK" && hk.gl == "HK")
+        let jp = RequestContext.resolved(locale: Locale(identifier: "ja_JP"))
+        #expect(jp.hl == "ja" && jp.gl == "JP")
+        let ru = RequestContext.resolved(locale: Locale(identifier: "ru_RU"))
+        #expect(ru.hl == "ru" && ru.gl == "US")
+
+        let direct = YTMClient(hl: "zh", gl: "CN")
+        #expect(await direct.context.hl == "zh-CN")
+        #expect(await direct.context.gl == "US")
+
+        let fromLocale = YTMClient(locale: Locale(identifier: "zh_Hans_CN"))
+        #expect(await fromLocale.context.hl == "zh-CN")
+        #expect(await fromLocale.context.gl == "US")
+    }
+}
+
+@Suite(.serialized) struct TLSRetry {
+    @Test func tlsHandshakeRetriesOnce() async throws {
+        TLSRetryStubProtocol.state.reset(failAttempts: 1, errorCode: .secureConnectionFailed)
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [TLSRetryStubProtocol.self]
+        let session = URLSession(configuration: config)
+        defer { session.finishTasksAndInvalidate() }
+
+        let client = YTMClient(session: session)
+        let request = URLRequest(url: URL(string: "https://music.youtube.com/youtubei/v1/browse")!)
+        let json = try await client.send(request)
+        #expect(json["ok"] == true)
+        #expect(TLSRetryStubProtocol.state.attemptCount == 2)
+    }
+
+    @Test func nonTLSErrorDoesNotRetry() async {
+        TLSRetryStubProtocol.state.reset(failAttempts: 1, errorCode: .timedOut)
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [TLSRetryStubProtocol.self]
+        let session = URLSession(configuration: config)
+        defer { session.finishTasksAndInvalidate() }
+
+        let client = YTMClient(session: session)
+        let request = URLRequest(url: URL(string: "https://music.youtube.com/youtubei/v1/browse")!)
+        await #expect(throws: URLError.self) {
+            _ = try await client.send(request)
+        }
+        #expect(TLSRetryStubProtocol.state.attemptCount == 1)
+    }
+}
+
+private final class TLSRetryStubProtocol: URLProtocol, @unchecked Sendable {
+    final class State: @unchecked Sendable {
+        private let lock = NSLock()
+        private var remainingFailures = 0
+        private var failureCode: URLError.Code = .secureConnectionFailed
+        private var attempts = 0
+
+        var attemptCount: Int { lock.withLock { attempts } }
+
+        func reset(failAttempts: Int, errorCode: URLError.Code) {
+            lock.withLock {
+                remainingFailures = failAttempts
+                failureCode = errorCode
+                attempts = 0
+            }
+        }
+
+        func nextFailure() -> URLError.Code? {
+            lock.withLock {
+                attempts += 1
+                guard remainingFailures > 0 else { return nil }
+                remainingFailures -= 1
+                return failureCode
+            }
+        }
+    }
+
+    static let state = State()
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        if let code = Self.state.nextFailure() {
+            client?.urlProtocol(self, didFailWithError: URLError(code))
+            return
+        }
+        let response = HTTPURLResponse(
+            url: request.url!, statusCode: 200, httpVersion: nil,
+            headerFields: ["Content-Type": "application/json"]
+        )!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(#"{"ok":true}"#.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
 }
