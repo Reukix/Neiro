@@ -58,12 +58,26 @@ Neiro 是一款面向 Apple 生态的原生 YouTube Music 客户端，采用 Swi
 
 ### iOS（未签名 IPA）
 
-1. 前往 [Releases](https://github.com/Reukix/Neiro/releases) 页面下载最新的 `Neiro-*-unsigned.ipa`。
+1. 前往 [Releases](https://github.com/Reukix/Neiro/releases) 页面下载 `Neiro-*-unsigned.ipa`。
 2. 该安装包为 **完全未签名** 版本（不含签名与描述文件），可使用以下工具签名安装：
    - **TrollStore**（支持的系统版本）
    - **SideStore**、**AltStore**、**Sideloadly**、**ESign**、**Feather** 或 **LiveContainer**
 
 > 系统要求：**iOS 18.0+**（`arm64`，支持 iPhone 与 iPad）。
+
+### macOS
+
+1. 前往 [Releases](https://github.com/Reukix/Neiro/releases) 页面下载对应架构的压缩包：
+   - **Apple Silicon（M 系列芯片）**：`Neiro.zip`
+   - **Intel Mac（`x86_64`）**：`Neiro-intel.zip`
+2. 解压后将 `Neiro.app` 拖入 `/Applications`（应用程序）文件夹。
+3. 由于发布包采用 ad-hoc 签名（未经付费 Apple Developer ID 公证），首次打开若遇到 Gatekeeper 提示「已损坏」或无法验证开发者，执行以下命令移除隔离属性后即可正常打开：
+
+```bash
+xattr -cr /Applications/Neiro.app
+```
+
+> 系统要求：**macOS 15.0+**。
 
 ---
 

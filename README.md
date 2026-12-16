@@ -58,12 +58,26 @@ Neiro is a native Apple-platform client for YouTube Music built with Swift 6 and
 
 ### iOS (Unsigned IPA)
 
-1. Download the latest `Neiro-*-unsigned.ipa` from the [Releases](https://github.com/Reukix/Neiro/releases) page.
+1. Download `Neiro-*-unsigned.ipa` from the [Releases](https://github.com/Reukix/Neiro/releases) page.
 2. The IPA is **completely unsigned** (no code signature or provisioning profile). Install and sign it using your preferred tool:
    - **TrollStore** (on supported iOS versions)
    - **SideStore**, **AltStore**, **Sideloadly**, **ESign**, **Feather**, or **LiveContainer**
 
-> Requires **iOS 18.0+** (arm64, iPhone & iPad).
+> Requires **iOS 18.0+** (`arm64`, iPhone & iPad).
+
+### macOS
+
+1. Download from the [Releases](https://github.com/Reukix/Neiro/releases) page:
+   - **Apple Silicon (`arm64`)**: `Neiro.zip`
+   - **Intel (`x86_64`)**: `Neiro-intel.zip`
+2. Unzip and move `Neiro.app` into `/Applications`.
+3. Because the release build is ad-hoc signed (not notarized with a paid Apple Developer ID), if macOS Gatekeeper blocks the first launch, clear the quarantine attribute:
+
+```bash
+xattr -cr /Applications/Neiro.app
+```
+
+> Requires **macOS 15.0+**.
 
 ---
 
