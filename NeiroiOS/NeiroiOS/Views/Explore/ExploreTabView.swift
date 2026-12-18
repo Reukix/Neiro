@@ -27,13 +27,13 @@ struct ExploreTabView: View {
                 }
             } else {
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 24) {
+                    VStack(alignment: .leading, spacing: 24) {
                         ForEach(shelves) { shelf in
                             ShelfSectionView(shelf: shelf, onNavigate: onNavigate)
                         }
                     }
                     .padding(.top, 8)
-                    .padding(.bottom, player.current != nil ? 92 : 24)
+                    .padding(.bottom, bottomScrollPadding)
                 }
                 .refreshable {
                     await load()
@@ -41,9 +41,18 @@ struct ExploreTabView: View {
             }
         }
         .navigationTitle("Explore")
+        .navigationBarTitleDisplayMode(.large)
+        .toolbarVisibility(.visible, for: .navigationBar)
         .task {
             if shelves.isEmpty { await load() }
         }
+    }
+
+    private var bottomScrollPadding: CGFloat {
+        if #available(iOS 26.1, *) {
+            return 24
+        }
+        return player.current != nil ? 92 : 24
     }
 
     private func load() async {

@@ -232,6 +232,7 @@ struct ArtworkView: View {
             }
             .clipped()
             .clipShape(isCircular ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)))
+            .animation(.easeInOut(duration: 0.18), value: loadedKey)
         .task(id: upgraded) {
             guard let rawURL = url, let targetKey = upgraded else {
                 loadedImage = nil
@@ -245,10 +246,8 @@ struct ArtworkView: View {
             }
             let fetched = await ArtworkImageCache.shared.image(for: rawURL, pixels: pixelSize)
             guard !Task.isCancelled else { return }
-            withAnimation(.easeInOut(duration: 0.18)) {
-                loadedImage = fetched
-                loadedKey = targetKey
-            }
+            loadedImage = fetched
+            loadedKey = targetKey
         }
     }
 }

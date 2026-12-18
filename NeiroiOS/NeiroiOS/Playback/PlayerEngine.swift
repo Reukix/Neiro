@@ -812,7 +812,8 @@ final class PlayerEngine {
         song: QueueItem,
         forceAAC: Bool,
         preferDirectURL: Bool,
-        shouldPlay: Bool = true
+        shouldPlay: Bool = true,
+        notifyFileRefused: Bool = false
     ) {
         playTask?.cancel()
         playTask = nil
@@ -824,7 +825,8 @@ final class PlayerEngine {
                 song: song,
                 forceAAC: forceAAC,
                 preferDirectURL: preferDirectURL,
-                shouldPlay: shouldPlay
+                shouldPlay: shouldPlay,
+                notifyFileRefused: notifyFileRefused
             )
         }
     }
@@ -834,12 +836,16 @@ final class PlayerEngine {
         song: QueueItem,
         forceAAC: Bool,
         preferDirectURL: Bool,
-        shouldPlay: Bool = true
+        shouldPlay: Bool = true,
+        notifyFileRefused: Bool = false
     ) async {
         cancelCrossfade()
         let bgTask = beginTransitionBackgroundTask()
         defer { endTransitionBackgroundTask(bgTask) }
         do {
+            if notifyFileRefused {
+                await ytm.fileRefused()
+            }
             let stream = try await resolveStream(for: song.videoID, forceAAC: forceAAC)
             guard !Task.isCancelled, current?.id == song.id else { return }
             let startedPlaying = try await startStream(
@@ -940,14 +946,18 @@ final class PlayerEngine {
         let attempt = recoveryAttemptsForCurrent
         let resumeAt = position
         let shouldAutoPlay = isPlaying || !userPausedDuringLoad
-        // First retry switches from Opus loopback to native AAC (with PlaylistLoader byte-range HLS).
+        let failedStream = deckStreams[activeDeck]
+        let shouldNotifyRefused = failedStream.map { !$0.isHLS && !$0.url.isFileURL } ?? false
+        // First retry switches from Opus loopback to native AAC (with PlaylistLoader byte-range HLS)
+        // and notifies YTMClient so refused app-client files renew visitor ID / switch to HLS or signed-in fallback.
         // Second retry falls back to direct HLS / file URL (capped by forwardPlaybackEndTime).
         launchReload(
             at: resumeAt,
             song: song,
             forceAAC: true,
             preferDirectURL: attempt >= 2,
-            shouldPlay: shouldAutoPlay
+            shouldPlay: shouldAutoPlay,
+            notifyFileRefused: shouldNotifyRefused
         )
     }
 

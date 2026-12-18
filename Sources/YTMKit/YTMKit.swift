@@ -33,6 +33,12 @@ public actor YTMClient {
     ///   - restrictedMode: YouTube's Restricted Mode, which leaves explicit songs out.
     public init(session: URLSession = .shared, hl: String = "en", gl: String = "US",
                 timeZone: TimeZone = .current, restrictedMode: Bool = false, auth: (any InnerTubeAuth)? = nil) {
+        self.init(session: session, hl: hl, gl: gl, timeZone: timeZone, restrictedMode: restrictedMode,
+                  auth: auth, solverCacheDirectory: ChallengeSolver.defaultCache)
+    }
+
+    init(session: URLSession, hl: String, gl: String, timeZone: TimeZone, restrictedMode: Bool,
+         auth: (any InnerTubeAuth)?, solverCacheDirectory: URL) {
         self.session = session
         self.context = RequestContext(
             hl: RequestContext.normalizedLanguage(hl),
@@ -41,7 +47,7 @@ public actor YTMClient {
             restricted: restrictedMode
         )
         self.auth = auth
-        self.solver = ChallengeSolver(session: session)
+        self.solver = ChallengeSolver(session: session, cacheDirectory: solverCacheDirectory)
     }
 
     /// Initializes a client whose `hl` and `gl` follow `locale`, normalized for InnerTube
@@ -61,7 +67,10 @@ public actor YTMClient {
         webTask = nil
         anonymousWeb = nil   // one visitor ID across two accounts would tie them together
         isPremium = nil
-        cutOff[ClientProfile.webRemix.name] = nil
+        cutOff = [:]
+        renewedVisitor = false
+        let solver = self.solver
+        Task { await solver.clearBackoff() }
     }
 
     /// Restricted Mode on or off, from the next request.
@@ -183,7 +192,7 @@ public actor YTMClient {
         // Avoid firing a duplicate webPlayer call when `.highest` with a signed-in Premium account
         // will already invoke `accountStream` (which returns tracking directly).
         let willTryAccountFirst = quality == .highest && auth != nil && isPremium != false
-            && cutOff[ClientProfile.webRemix.name] != true
+            && cutOff[ClientProfile.webRemix.cacheKey] != true
         let trackingTask: Task<PlaybackTracking?, Never>? = (auth != nil && !willTryAccountFirst)
             ? Task { await self.playbackTracking(videoID) }
             : nil

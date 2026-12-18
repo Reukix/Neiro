@@ -377,17 +377,20 @@ struct ShelfCardView: View {
                     ArtworkView(url: url, cornerRadius: 10, isCircular: isCircular, pixelSize: 544)
                         .frame(width: cardWidth, height: cardWidth)
                 }
-                Text(title)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.primary)
-                    .lineLimit(2)
-                    .multilineTextAlignment(isCircular ? .center : .leading)
-                if !subtitle.isEmpty {
-                    Text(subtitle)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                VStack(alignment: isCircular ? .center : .leading, spacing: 2) {
+                    Text(title)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(2)
+                        .multilineTextAlignment(isCircular ? .center : .leading)
+                    if !subtitle.isEmpty {
+                        Text(subtitle)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
                 }
+                .frame(minHeight: 52, alignment: .top)
             }
             .frame(maxWidth: fluidWidth ? .infinity : cardWidth, alignment: isCircular ? .center : .leading)
         }

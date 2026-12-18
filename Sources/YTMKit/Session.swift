@@ -21,12 +21,23 @@ public actor YouTubeSession: InnerTubeAuth {
     private var rotatedAt: Date?
     private var rotation: Task<Void, Never>?
 
+    /// Ephemeral cookie-free session for `RotateCookies` so system cookie storage never mixes
+    /// across accounts or stale sessions.
+    public static let defaultSession: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.httpShouldSetCookies = false
+        config.httpCookieAcceptPolicy = .never
+        config.urlCache = nil
+        return URLSession(configuration: config)
+    }()
+
     /// - Parameters:
     ///   - cookies: the `Cookie` header the sign-in web view collected for music.youtube.com.
     ///   - authUser: which signed-in Google account (`X-Goog-AuthUser`), 0 for the first.
     ///   - pageID: a brand channel to act as (`X-Goog-PageId`); nil for the account's own.
     ///   - onCookiesChanged: the new full header, whenever `Set-Cookie` or rotation changes it.
-    public init(cookies: String, authUser: Int = 0, pageID: String? = nil, session: URLSession = .shared,
+    public init(cookies: String, authUser: Int = 0, pageID: String? = nil,
+                session: URLSession = YouTubeSession.defaultSession,
                 onCookiesChanged: @escaping @Sendable (String) -> Void) {
         self.jar = Self.parse(cookies)
         self.authUser = authUser
@@ -77,7 +88,7 @@ public actor YouTubeSession: InnerTubeAuth {
         request.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
         // The body a YouTube tab sends.
         request.httpBody = Data(#"[000,"-0000000000000000000"]"#.utf8)
-        let (_, response) = try await session.data(for: request)
+        let (_, response) = try await session.dataWithTLSRetry(for: request)
         guard let http = response as? HTTPURLResponse else { throw YTMError.badResponse("not HTTP") }
         if http.statusCode == 401 { throw YTMError.signedOut }
         guard (200..<300).contains(http.statusCode) else { throw YTMError.http(status: http.statusCode, message: "") }
@@ -129,14 +140,22 @@ public actor YouTubeSession: InnerTubeAuth {
 
     /// `SAPISIDHASH {ts}_{sha1("{ts} {SAPISID} {origin}")}`, and the `SAPISID1PHASH` and
     /// `SAPISID3PHASH` variants from `__Secure-1PAPISID` and `__Secure-3PAPISID`, as the web
-    /// clients send it. No SAPISID cookie: these aren't a signed-in session's cookies.
+    /// clients send it (falling back `SAPISIDHASH` to `__Secure-3PAPISID` if `SAPISID` is absent,
+    /// matching yt-dlp). No APISID cookie: these aren't a signed-in session's cookies.
     static func authorization(cookies: [(name: String, value: String)], origin: String, at date: Date) throws
         -> String {
         let ts = Int(date.timeIntervalSince1970)
-        let schemes = [("SAPISIDHASH", "SAPISID"), ("SAPISID1PHASH", "__Secure-1PAPISID"),
-                       ("SAPISID3PHASH", "__Secure-3PAPISID")]
-        let parts = schemes.compactMap { scheme, cookie -> String? in
-            guard let sid = cookies.first(where: { $0.name == cookie })?.value else { return nil }
+        let sapisid = cookies.first(where: { $0.name == "SAPISID" })?.value
+            ?? cookies.first(where: { $0.name == "__Secure-3PAPISID" })?.value
+        let oneP = cookies.first(where: { $0.name == "__Secure-1PAPISID" })?.value
+        let threeP = cookies.first(where: { $0.name == "__Secure-3PAPISID" })?.value
+        let schemes: [(String, String?)] = [
+            ("SAPISIDHASH", sapisid),
+            ("SAPISID1PHASH", oneP),
+            ("SAPISID3PHASH", threeP),
+        ]
+        let parts = schemes.compactMap { scheme, sid -> String? in
+            guard let sid else { return nil }
             let hash = Insecure.SHA1.hash(data: Data("\(ts) \(sid) \(origin)".utf8))
             return "\(scheme) \(ts)_" + hash.map { String(format: "%02x", $0) }.joined()
         }

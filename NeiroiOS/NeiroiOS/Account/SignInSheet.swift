@@ -46,11 +46,30 @@ struct SignInSheet: View {
     private func finishIfSignedIn(_ webView: WKWebView) {
         guard !finished, webView.url?.host == "music.youtube.com" else { return }
         Task {
-            let cookies = await webView.configuration.websiteDataStore.httpCookieStore.allCookies()
-                .filter { Self.applies($0.domain, to: "music.youtube.com") }
-            guard !finished, cookies.contains(where: { $0.name == "SAPISID" }) else { return }
+            let now = Date()
+            let rawCookies = await webView.configuration.websiteDataStore.httpCookieStore.allCookies()
+                .filter { cookie in
+                    Self.applies(cookie.domain, to: "music.youtube.com")
+                        && !cookie.value.isEmpty
+                        && (cookie.expiresDate.map { $0 > now } ?? true)
+                }
+            var deduped: [(name: String, value: String)] = []
+            var seenIndex: [String: Int] = [:]
+            for cookie in rawCookies {
+                if let existing = seenIndex[cookie.name] {
+                    deduped[existing].value = cookie.value
+                } else {
+                    seenIndex[cookie.name] = deduped.count
+                    deduped.append((cookie.name, cookie.value))
+                }
+            }
+            let authCookieNames: Set<String> = ["SAPISID", "__Secure-1PAPISID", "__Secure-3PAPISID"]
+            let sessionCookieNames: Set<String> = ["SID", "__Secure-1PSID", "__Secure-3PSID", "LOGIN_INFO"]
+            guard !finished,
+                  deduped.contains(where: { authCookieNames.contains($0.name) }),
+                  deduped.contains(where: { sessionCookieNames.contains($0.name) }) else { return }
             finished = true
-            let header = cookies.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
+            let header = deduped.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
             onSignedIn(header)
             dismiss()
         }

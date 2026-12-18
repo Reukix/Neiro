@@ -14,6 +14,12 @@ struct HomeTabView: View {
 
     private var isWide: Bool { horizontalSizeClass == .regular }
     private var horizontalPadding: CGFloat { DuoLayout.horizontalMargin(isWide: isWide) }
+    private var bottomScrollPadding: CGFloat {
+        if #available(iOS 26.1, *) {
+            return 24
+        }
+        return player.current != nil ? 92 : 24
+    }
 
     private struct CachedFeed {
         var shelves: [Shelf]
@@ -29,8 +35,10 @@ struct HomeTabView: View {
     @State private var shelves: [Shelf] = []
     @State private var continuation: String?
     @State private var feedCache: [String: CachedFeed] = [:]
+    @State private var loadedSessionVersion: Int?
     @State private var isLoading = false
     @State private var isLoadingMore = false
+    @State private var isNearBottom = false
     @State private var loadMoreFailed = false
     @State private var errorMessage: String?
     @State private var loadTask: Task<Void, Never>?
@@ -38,13 +46,9 @@ struct HomeTabView: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 22) {
-                VStack(alignment: .leading, spacing: 12) {
-                    homeHeaderRow
-
-                    if !chips.isEmpty {
-                        moodChipBar
-                    }
+            VStack(alignment: .leading, spacing: 22) {
+                if !chips.isEmpty {
+                    moodChipBar
                 }
 
                 if isLoading && shelves.isEmpty {
@@ -64,7 +68,7 @@ struct HomeTabView: View {
                         ShelfSectionView(shelf: shelf, onNavigate: onNavigate)
                     }
 
-                    if let token = continuation {
+                    if continuation != nil {
                         HStack {
                             Spacer()
                             if loadMoreFailed {
@@ -75,7 +79,6 @@ struct HomeTabView: View {
                                 .buttonStyle(.bordered)
                             } else {
                                 ProgressView()
-                                    .task(id: token) { await loadMore() }
                             }
                             Spacer()
                         }
@@ -83,69 +86,70 @@ struct HomeTabView: View {
                     }
                 }
             }
-            .padding(.top, 8)
-            .padding(.bottom, player.current != nil ? 92 : 24)
+            .padding(.top, 4)
+            .padding(.bottom, bottomScrollPadding)
+        }
+        .onScrollGeometryChange(for: Bool.self) { geo in
+            guard geo.contentSize.height > 0, geo.containerSize.height > 0 else { return false }
+            return geo.visibleRect.maxY >= geo.contentSize.height - 320
+        } action: { _, nearBottom in
+            isNearBottom = nearBottom
+            triggerLoadMoreIfNeeded()
+        }
+        .onChange(of: continuation) {
+            triggerLoadMoreIfNeeded()
+        }
+        .onChange(of: isLoading) {
+            if !isLoading {
+                triggerLoadMoreIfNeeded()
+            }
         }
         .refreshable {
             await performLoad(chip: selectedChip, forceRefresh: true)
         }
-        .toolbarVisibility(.hidden, for: .navigationBar)
-        .task(id: account.sessionVersion) {
-            feedCache.removeAll()
-            selectedChip = nil
-            await performLoad(chip: nil, forceRefresh: true)
-        }
-    }
-
-    /// Apple Music-style top header aligning the "Home" title and the profile/settings button
-    /// cleanly on the exact same horizontal line.
-    private var homeHeaderRow: some View {
-        HStack(alignment: .center, spacing: 12) {
-            Text("Home")
-                .font(.largeTitle.bold())
-                .foregroundStyle(.primary)
-
-            Spacer(minLength: 8)
-
+        .navigationTitle("Home")
+        .navigationBarTitleDisplayMode(.large)
+        .toolbarVisibility(.visible, for: .navigationBar)
+        .toolbar {
             if isWide && player.current != nil {
-                Button {
-                    withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
-                        coordinator.showDuoSidePanel.toggle()
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
+                            coordinator.showDuoSidePanel.toggle()
+                        }
+                    } label: {
+                        Image(systemName: "sidebar.right")
+                            .foregroundStyle(coordinator.showDuoSidePanel ? theme.accent : .primary)
                     }
-                } label: {
-                    Image(systemName: "sidebar.right")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(coordinator.showDuoSidePanel ? theme.onAccent : .primary)
-                        .frame(width: 36, height: 36)
-                        .background(
-                            coordinator.showDuoSidePanel ? AnyShapeStyle(theme.accent) : AnyShapeStyle(.secondary.opacity(0.14)),
-                            in: Circle()
-                        )
+                    .accessibilityLabel("Side Lyrics Panel")
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Side Lyrics Panel")
             }
 
-            Button {
-                coordinator.showSettings = true
-            } label: {
-                if let photo = account.info?.photo {
-                    ArtworkView(url: photo, isCircular: true, pixelSize: 256)
-                        .frame(width: 36, height: 36)
-                        .overlay(Circle().strokeBorder(.primary.opacity(0.15), lineWidth: 0.5))
-                } else {
-                    Image(systemName: account.isSignedIn ? "person.crop.circle.fill" : "gearshape")
-                        .font(.title2)
-                        .foregroundStyle(.primary)
-                        .frame(width: 36, height: 36)
-                        .background(.secondary.opacity(0.14), in: Circle())
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    coordinator.showSettings = true
+                } label: {
+                    if let photo = account.info?.photo {
+                        ArtworkView(url: photo, isCircular: true, pixelSize: 256)
+                            .frame(width: 30, height: 30)
+                            .clipShape(Circle())
+                    } else {
+                        Image(systemName: account.isSignedIn ? "person.crop.circle.fill" : "gearshape")
+                    }
                 }
+                .accessibilityLabel("Settings")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Settings")
         }
-        .padding(.horizontal, horizontalPadding)
-        .duoVerticalBarTopPadding(standard: 4, verticalBar: 12)
+        .task(id: account.sessionVersion) {
+            if loadedSessionVersion != account.sessionVersion {
+                loadedSessionVersion = account.sessionVersion
+                feedCache.removeAll()
+                selectedChip = nil
+                await performLoad(chip: nil, forceRefresh: true)
+            } else if shelves.isEmpty {
+                await performLoad(chip: selectedChip, forceRefresh: false)
+            }
+        }
     }
 
     private var moodChipBar: some View {
@@ -249,6 +253,12 @@ struct HomeTabView: View {
         }
     }
 
+    private func triggerLoadMoreIfNeeded() {
+        guard isNearBottom, !isLoading, !isLoadingMore, !loadMoreFailed,
+              continuation != nil, !shelves.isEmpty else { return }
+        Task { await loadMore() }
+    }
+
     private func loadMore() async {
         guard !isLoadingMore, let token = continuation else { return }
         let activeChip = selectedChip
@@ -261,7 +271,8 @@ struct HomeTabView: View {
                 guard !Task.isCancelled,
                       selectedChip?.params == activeChip?.params else { return }
                 shelves.append(contentsOf: more.shelves)
-                continuation = more.continuation
+                let nextToken = more.continuation == token ? nil : more.continuation
+                continuation = (more.shelves.isEmpty && nextToken == nil) ? nil : nextToken
                 loadMoreFailed = false
                 feedCache[key] = CachedFeed(shelves: shelves, continuation: continuation, fetchedAt: .now)
             } catch {

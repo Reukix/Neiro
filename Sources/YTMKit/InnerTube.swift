@@ -16,6 +16,14 @@ struct ClientProfile: Sendable {
     var device: [String: JSON] = [:]
     /// Where the web clients' `/youtubei/v1` lives, and the origin their requests are signed for.
     var origin: String = ClientProfile.musicOrigin
+    /// `context.client.platform` sent in InnerTube requests (`DESKTOP` for web, `TV` for TVHTML5, `MOBILE` for MWEB).
+    var platform: String = "DESKTOP"
+    /// Unique key for per-client `cutOff` caching when multiple profiles share a `clientName` (`TVHTML5`, `WEB`).
+    var cacheKeyOverride: String?
+    /// Player JS variant required by this client's `signatureTimestamp` and challenge solver.
+    var solverVariant: ChallengeSolver.Variant = .standard
+
+    var cacheKey: String { cacheKeyOverride ?? name }
 
     static let musicOrigin = "https://music.youtube.com"
     /// A current Safari on macOS. Safari still reports 10_15_7 whatever the macOS version.
@@ -31,6 +39,63 @@ struct ClientProfile: Sendable {
     /// www.youtube.com's web client: only for the Premium check (its top bar's logo).
     static let web = ClientProfile(name: "WEB", id: 1, version: "2.20260708.00.00", userAgent: safariUA,
                                    origin: "https://www.youtube.com")
+
+    /// Downgraded TV HTML5 client (`yt-dlp` `tv_downgraded`, primary `_DEFAULT_AUTHED_CLIENTS`):
+    /// supports account cookies, requires no GVS PO token even without Premium, uses 8-digit STS (`tcl`).
+    static let tvDowngraded = ClientProfile(
+        name: "TVHTML5", id: 7, version: "5.20260707",
+        userAgent: "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version",
+        device: ["userAgent": "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version"],
+        origin: "https://www.youtube.com",
+        platform: "TV",
+        cacheKeyOverride: "TVHTML5_DOWNGRADED",
+        solverVariant: .tcl
+    )
+
+    /// Samsung Smart TV HTML5 client (`yt-dlp` `tv_samsung`): supports account cookies, requires no
+    /// GVS PO token even for non-Premium Google accounts, and uses the standard 5-digit STS player.
+    static let tvSamsung = ClientProfile(
+        name: "TVHTML5", id: 7, version: "5.20260707",
+        userAgent: "Mozilla/5.0 (SMART-TV; Linux; Tizen 2.4.0) AppleWebKit/538.1 (KHTML, like Gecko) Version/2.4.0 TV Safari/538.1",
+        device: [
+            "deviceMake": "Samsung",
+            "deviceModel": "UKS9800",
+            "osName": "Tizen",
+            "osVersion": "2.4.0",
+            "userAgent": "Mozilla/5.0 (SMART-TV; Linux; Tizen 2.4.0) AppleWebKit/538.1 (KHTML, like Gecko) Version/2.4.0 TV Safari/538.1",
+        ],
+        origin: "https://www.youtube.com",
+        platform: "TV",
+        cacheKeyOverride: "TVHTML5_SAMSUNG"
+    )
+
+    /// www.youtube.com Safari web client (`yt-dlp` `web_safari`): supports account cookies and returns
+    /// HLS manifests (`hlsManifestUrl`) that require no GVS PO token even for non-Premium accounts.
+    static let webSafari = ClientProfile(
+        name: "WEB", id: 1, version: "2.20260708.00.00",
+        userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 "
+            + "(KHTML, like Gecko) Version/15.5 Safari/605.1.15,gzip(gfe)",
+        device: [
+            "userAgent": .string("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 "
+                + "(KHTML, like Gecko) Version/15.5 Safari/605.1.15,gzip(gfe)"),
+        ],
+        origin: "https://www.youtube.com",
+        cacheKeyOverride: "WEB_SAFARI"
+    )
+
+    /// Mobile web client (`yt-dlp` `mweb`, iPad Safari UA): supports account cookies and returns
+    /// HLS manifests (`hlsManifestUrl`) requiring no GVS PO token.
+    static let mweb = ClientProfile(
+        name: "MWEB", id: 2, version: "2.20260708.05.00",
+        userAgent: "Mozilla/5.0 (iPad; CPU OS 16_7_10 like Mac OS X) AppleWebKit/605.1.15 "
+            + "(KHTML, like Gecko) Version/16.6 Mobile/15E148 Safari/604.1,gzip(gfe)",
+        device: [
+            "userAgent": .string("Mozilla/5.0 (iPad; CPU OS 16_7_10 like Mac OS X) AppleWebKit/605.1.15 "
+                + "(KHTML, like Gecko) Version/16.6 Mobile/15E148 Safari/604.1,gzip(gfe)"),
+        ],
+        origin: "https://www.youtube.com",
+        platform: "MOBILE"
+    )
 
     /// Plain stream URLs with no cipher and no PO token (yt-dlp `visionos`). Refuses
     /// "Made for Kids" videos.
@@ -142,8 +207,11 @@ extension YTMClient {
     /// POST `body` to `/youtubei/v1/{endpoint}` as a web client (music.youtube.com's by
     /// default), signed when there's a session. A signed request answered as no one throws
     /// `YTMError.signedOut`.
-    func call(_ endpoint: String, _ body: [String: JSON], as client: ClientProfile = .webRemix) async throws -> JSON {
-        var request = Self.innerTubeRequest(endpoint, body, client: client, web: await webConfig(), context: context)
+    func call(_ endpoint: String, _ body: [String: JSON], as client: ClientProfile = .webRemix,
+              hlOverride: String? = nil) async throws -> JSON {
+        var reqContext = context
+        if let hlOverride { reqContext.hl = hlOverride }
+        var request = Self.innerTubeRequest(endpoint, body, client: client, web: await webConfig(), context: reqContext)
         let auth = self.auth
         if let auth {
             for (name, value) in try await auth.headers(origin: client.origin) {
@@ -167,7 +235,7 @@ extension YTMClient {
             "gl": .string(context.gl),
             "timeZone": .string(context.timeZone.identifier),
             "utcOffsetMinutes": .number(Double(context.timeZone.secondsFromGMT() / 60)),
-            "platform": "DESKTOP",
+            "platform": .string(profile.platform),
         ]) { _, new in new }
         if !web.visitorData.isEmpty { client["visitorData"] = .string(web.visitorData) }
         var payload = body
@@ -204,7 +272,7 @@ extension YTMClient {
     func send(_ request: URLRequest, signedBy auth: (any InnerTubeAuth)? = nil) async throws -> JSON {
         let (data, response): (Data, URLResponse)
         do {
-            (data, response) = try await dataWithTLSRetry(for: request)
+            (data, response) = try await session.dataWithTLSRetry(for: request)
         } catch let error as URLError where error.code == .cancelled {
             throw CancellationError()   // a cancelled task's request: so callers can tell it from a failure
         }
@@ -218,36 +286,6 @@ extension YTMClient {
             throw YTMError.http(status: http.statusCode, message: message)
         }
         do { return try JSON(data: data) } catch { throw YTMError.badResponse("not JSON") }
-    }
-
-    /// Performs `session.data(for:)`, retrying once on a fresh ephemeral session when the TLS
-    /// handshake fails (`NSURLErrorSecureConnectionFailed`, -1200). Behind proxies where UDP/QUIC
-    /// fails after Google's `Alt-Svc: h3` upgrade, or after a proxy route switch leaves a stale
-    /// socket in the pool, a clean TCP TLS retry recovers without resending any HTTP payload.
-    private func dataWithTLSRetry(for request: URLRequest) async throws -> (Data, URLResponse) {
-        do {
-            return try await session.data(for: request)
-        } catch let error as URLError where error.code == .secureConnectionFailed {
-            if session !== URLSession.shared {
-                await session.reset()
-            }
-            let fresh = Self.ephemeralRetrySession(basedOn: session)
-            defer { fresh.finishTasksAndInvalidate() }
-            var retryRequest = request
-            retryRequest.cachePolicy = .reloadIgnoringLocalCacheData
-            retryRequest.assumesHTTP3Capable = false
-            return try await fresh.data(for: retryRequest)
-        }
-    }
-
-    private static func ephemeralRetrySession(basedOn session: URLSession) -> URLSession {
-        let config = URLSessionConfiguration.ephemeral
-        config.httpShouldSetCookies = false
-        config.httpCookieAcceptPolicy = .never
-        config.urlCache = nil
-        config.protocolClasses = session.configuration.protocolClasses
-        config.timeoutIntervalForRequest = session.configuration.timeoutIntervalForRequest
-        return URLSession(configuration: config)
     }
 
     /// Signed-in answers say whether they were answered as someone: `logged_in` `"0"` in
@@ -301,7 +339,7 @@ extension YTMClient {
         request.httpShouldHandleCookies = false
         request.setValue(ClientProfile.safariUA, forHTTPHeaderField: "User-Agent")
         request.setValue(cookie ?? ClientProfile.consentCookie, forHTTPHeaderField: "Cookie")
-        let answer = try? await session.data(for: request)
+        let answer = try? await session.dataWithTLSRetry(for: request)
         let http = answer?.1 as? HTTPURLResponse
         if let (data, _) = answer, http?.statusCode == 200,
            let web = parseWebConfig(String(bytes: data, encoding: .utf8) ?? "") {
@@ -320,6 +358,32 @@ extension YTMClient {
         guard let visitor = value("VISITOR_DATA") else { return nil }
         let version = value("INNERTUBE_CLIENT_VERSION") ?? value("INNERTUBE_CONTEXT_CLIENT_VERSION")
         return WebConfig(version: version ?? ClientProfile.webRemix.version, visitorData: visitor, fetchedAt: Date())
+    }
+}
+
+extension URLSession {
+    /// Performs `data(for:)`, retrying once on a fresh TCP-only ephemeral session when the TLS
+    /// handshake fails (`NSURLErrorSecureConnectionFailed`, -1200) behind proxies after QUIC/H3 upgrades.
+    func dataWithTLSRetry(for request: URLRequest) async throws -> (Data, URLResponse) {
+        do {
+            return try await data(for: request)
+        } catch let error as URLError where error.code == .secureConnectionFailed {
+            if self !== URLSession.shared {
+                await reset()
+            }
+            let config = URLSessionConfiguration.ephemeral
+            config.httpShouldSetCookies = false
+            config.httpCookieAcceptPolicy = .never
+            config.urlCache = nil
+            config.protocolClasses = configuration.protocolClasses
+            config.timeoutIntervalForRequest = configuration.timeoutIntervalForRequest
+            let fresh = URLSession(configuration: config)
+            defer { fresh.finishTasksAndInvalidate() }
+            var retryRequest = request
+            retryRequest.cachePolicy = .reloadIgnoringLocalCacheData
+            retryRequest.assumesHTTP3Capable = false
+            return try await fresh.data(for: retryRequest)
+        }
     }
 }
 

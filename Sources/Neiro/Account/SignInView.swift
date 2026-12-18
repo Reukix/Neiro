@@ -37,10 +37,29 @@ struct SignInView: View {
     private func finishIfSignedIn(_ web: WKWebView) {
         guard !done, web.url?.host == "music.youtube.com" else { return }
         Task {
-            let cookies = await web.configuration.websiteDataStore.httpCookieStore.allCookies()
-                .filter { Self.applies($0.domain, to: "music.youtube.com") }
-            // Landing there signed out also gets here; only a signed-in session has SAPISID.
-            guard !done, cookies.contains(where: { $0.name == "SAPISID" }) else { return }
+            let now = Date()
+            let matching = await web.configuration.websiteDataStore.httpCookieStore.allCookies()
+                .filter { cookie in
+                    Self.applies(cookie.domain, to: "music.youtube.com")
+                        && !cookie.value.isEmpty
+                        && cookie.expiresDate.map { $0 > now } != false
+                }
+            var seen: [String: Int] = [:]
+            var cookies: [HTTPCookie] = []
+            for cookie in matching {
+                if let index = seen[cookie.name] {
+                    cookies[index] = cookie
+                } else {
+                    seen[cookie.name] = cookies.count
+                    cookies.append(cookie)
+                }
+            }
+            let authCookies: Set<String> = ["SAPISID", "__Secure-1PAPISID", "__Secure-3PAPISID"]
+            let sessionCookies: Set<String> = ["SID", "__Secure-1PSID", "__Secure-3PSID", "LOGIN_INFO"]
+            // Landing there signed out also gets here; only a signed-in session has both APISID and SID cookies.
+            guard !done,
+                  cookies.contains(where: { authCookies.contains($0.name) }),
+                  cookies.contains(where: { sessionCookies.contains($0.name) }) else { return }
             done = true
             onSignedIn(cookies.map { "\($0.name)=\($0.value)" }.joined(separator: "; "))
             dismiss()

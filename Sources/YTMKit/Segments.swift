@@ -73,7 +73,7 @@ extension YTMClient {
         var request = URLRequest(url: url, timeoutInterval: timeout)
         request.httpShouldHandleCookies = false
         request.setValue("bytes=\(range.lowerBound)-\(range.upperBound)", forHTTPHeaderField: "Range")
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await session.dataWithTLSRetry(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 206 else { throw YTMError.http(status: status, message: "") }
         return data

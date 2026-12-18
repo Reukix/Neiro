@@ -18,27 +18,50 @@ extension YTMClient {
 
     func resolveStream(videoID: String, quality: AudioQuality, allowOpus: Bool = true) async throws -> ResolvedStream {
         // For `.highest` with a signed-in Premium account, prefer 256 kbps AAC (itag 141) first.
-        if quality == .highest, let premium = try await accountStream(videoID, preferredItags: [141]) {
+        if quality == .highest, auth != nil, isPremium != false,
+           cutOff[ClientProfile.webRemix.cacheKey] != true,
+           let premium = try await accountStream(videoID, preferredItags: [141]) {
             return premium
         }
         do {
             return try await anonymousStream(videoID, quality: quality, allowOpus: allowOpus)
         } catch is CancellationError {
             throw CancellationError()
-        } catch {
+        } catch let anonymousError {
             let webItags = quality == .highest ? [141, 140] : (quality == .low ? [139, 140] : [140])
-            if let stream = try await accountStream(videoID, preferredItags: webItags) { return stream }
-            throw error
+            if auth != nil {
+                return try await authenticatedFallbackStream(
+                    videoID,
+                    preferredItags: webItags,
+                    originalError: anonymousError
+                )
+            }
+            // Signed out: also try anonymous `tv_samsung` (matching yt-dlp's default client list)
+            // before surfacing a visionOS refusal.
+            if let tvStream = try? await solvedStream(
+                videoID: videoID,
+                as: .tvSamsung,
+                preferredItags: webItags,
+                allowHLS: true,
+                preferHLS: false
+            ) {
+                return tvStream
+            }
+            throw anonymousError
         }
     }
 
-    /// The account's web player's stream, or nil where it has none to give: not Premium (known,
-    /// or found out by a cut-off file), refused, or failed.
+    /// The account's `WEB_REMIX` stream (used for Premium 256 kbps AAC `itag 141`), or nil where unavailable.
     private func accountStream(_ videoID: String, preferredItags: [Int] = [140]) async throws -> ResolvedStream? {
-        guard auth != nil, isPremium != false, cutOff[ClientProfile.webRemix.name] != true else { return nil }
+        guard auth != nil, isPremium != false, cutOff[ClientProfile.webRemix.cacheKey] != true else { return nil }
         do {
-            let stream = try await webStream(videoID: videoID, preferredItags: preferredItags)
-            return await isCutOff(stream, client: .webRemix, at: (stream.contentLength ?? 0) - 1024) ? nil : stream
+            return try await solvedStream(
+                videoID: videoID,
+                as: .webRemix,
+                preferredItags: preferredItags,
+                allowHLS: false,
+                preferHLS: false
+            )
         } catch YTMError.signedOut {
             throw YTMError.signedOut
         } catch {
@@ -46,20 +69,81 @@ extension YTMClient {
         }
     }
 
-    /// visionOS, then iOS Producer for what visionOS calls unplayable, with no account's visitor ID.
+    /// Signed-in fallback chain for BOTH free (non-Premium) and Premium Google accounts when anonymous
+    /// `visionOS` / `iosProducer` are refused (e.g. `LOGIN_REQUIRED` bot check on proxy/VPN IPs, age
+    /// restriction, or region/account-gated tracks):
+    /// - `tv_downgraded` (`TVHTML5`, 8-digit STS `tcl`, `yt-dlp`'s primary `_DEFAULT_AUTHED_CLIENTS`):
+    ///   supports cookies and requires no GVS PO token even without Premium.
+    /// - `tv_samsung` (`TVHTML5`, 5-digit STS): supports cookies, no GVS PO token required.
+    /// - `web_safari` / `mweb` (`WEB` Safari / `MWEB` iPad Safari): return `hlsManifestUrl` on signed-in
+    ///   sessions requiring no GVS PO token even without Premium.
+    /// - `web_remix` (`WEB_REMIX`): native Music web client (full files for Premium, HLS fallback if present).
+    private func authenticatedFallbackStream(
+        _ videoID: String,
+        preferredItags: [Int],
+        originalError: Error
+    ) async throws -> ResolvedStream {
+        var lastAuthedError: Error?
+        var webRemixSignedOut = false
+        var allSignedOut = true
+        let candidates: [(ClientProfile, preferHLS: Bool)] = isPremium == true
+            ? [(.webRemix, false), (.tvDowngraded, false), (.tvSamsung, false), (.webSafari, false), (.mweb, false)]
+            : [(.tvDowngraded, false), (.tvSamsung, false), (.webSafari, true), (.mweb, true), (.webRemix, false)]
+
+        for (profile, preferHLS) in candidates {
+            try Task.checkCancellation()
+            do {
+                return try await solvedStream(
+                    videoID: videoID,
+                    as: profile,
+                    preferredItags: preferredItags,
+                    allowHLS: true,
+                    preferHLS: preferHLS
+                )
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch YTMError.signedOut {
+                if profile.name == ClientProfile.webRemix.name {
+                    webRemixSignedOut = true
+                }
+            } catch {
+                allSignedOut = false
+                // Keep a more informative signed-in refusal (e.g. premiumOnly / ageRestricted / unplayable)
+                // over an anonymous `loginRequired` bot check.
+                if lastAuthedError == nil {
+                    lastAuthedError = error
+                }
+            }
+        }
+
+        if webRemixSignedOut || allSignedOut {
+            throw YTMError.signedOut
+        }
+        if case YTMError.loginRequired = originalError, let lastAuthedError {
+            throw lastAuthedError
+        }
+        throw originalError
+    }
+
+    /// visionOS, then iOS Producer for what visionOS refuses ("Made for Kids" or bot-check), with no account visitor ID.
     private func anonymousStream(_ videoID: String, quality: AudioQuality, allowOpus: Bool) async throws -> ResolvedStream {
         let visitorData = await anonymousVisitorData()
         do {
             let player = try await player(videoID, as: .visionOS, visitorData: visitorData)
             return try await stream(from: player, client: .visionOS, quality: quality, allowOpus: allowOpus)
-        } catch YTMError.unplayable(let reason) {
-            // visionOS answers a "Made for Kids" song as it does a missing one; iOS Producer
-            // plays the former. Otherwise the first answer stands.
-            guard let player = try? await player(videoID, as: .iosProducer, visitorData: visitorData),
-                  let stream = try? await stream(from: player, client: .iosProducer, quality: quality, allowOpus: allowOpus) else {
-                throw YTMError.unplayable(reason)
+        } catch let error as YTMError {
+            switch error {
+            case .unplayable, .loginRequired:
+                // visionOS answers a "Made for Kids" song as unplayable and may hit a bot check on some IPs;
+                // try iOS Producer before falling back to signed-in clients.
+                guard let player = try? await player(videoID, as: .iosProducer, visitorData: visitorData),
+                      let stream = try? await stream(from: player, client: .iosProducer, quality: quality, allowOpus: allowOpus) else {
+                    throw error
+                }
+                return stream
+            default:
+                throw error
             }
-            return stream
         }
     }
 
@@ -95,23 +179,78 @@ extension YTMClient {
     /// googlevideo refuses these files past ~1 MiB (no PO token), which `isCutOff` at the file's
     /// end catches.
     func webStream(videoID: String, preferredItags: [Int] = [140]) async throws -> ResolvedStream {
-        let player = try await webPlayer(videoID)
-        // Live: its itag 140 is the live edge, not a file, and googlevideo refuses (403) this client's
-        // HLS without the web player's token. The app clients' HLS plays: on to them.
-        if Self.isLive(player) { throw YTMError.noAudioStream }
-        guard let format = preferredItags.lazy.compactMap({ Self.audioFormat(player, itag: $0) }).first,
-              let link = ChallengedURL(format: format) else { throw YTMError.noAudioStream }
-        let answers = try await solver.solve(n: link.n.map { [$0] } ?? [], sig: link.sig.map { [$0] } ?? [])
-        guard let url = link.solved(answers) else { throw ChallengeSolver.failure("unanswered challenge") }
-        var stream = Self.fileStream(format, url: url, player: player)
-        stream.tracking = Self.tracking(player)
-        return stream
+        try await solvedStream(
+            videoID: videoID,
+            as: .webRemix,
+            preferredItags: preferredItags,
+            allowHLS: false,
+            preferHLS: false,
+            verifyCutOff: false
+        )
     }
 
-    /// The web client's `/player`. Without the player version's STS it answers "The page
-    /// needs to be reloaded".
-    func webPlayer(_ videoID: String) async throws -> JSON {
-        let sts = try await solver.signatureTimestamp()
+    /// Resolves a stream from a JS-challenged client (`tv_samsung`, `web_remix`, `web_safari`), solving
+    /// `n`/`sig` via `ChallengeSolver`, probing for GVS 1 MiB cut-off, and falling back to HLS where available.
+    private func solvedStream(
+        videoID: String,
+        as profile: ClientProfile,
+        preferredItags: [Int],
+        allowHLS: Bool,
+        preferHLS: Bool,
+        verifyCutOff: Bool = true
+    ) async throws -> ResolvedStream {
+        let player = try await webPlayer(videoID, as: profile)
+        let tracking = Self.tracking(player)
+        var hls = Self.hlsStream(player)
+        hls?.tracking = tracking
+
+        if Self.isLive(player) {
+            if allowHLS, var hls {
+                hls.isLive = true
+                return hls
+            }
+            throw YTMError.noAudioStream
+        }
+
+        if allowHLS, preferHLS, let hls {
+            return hls
+        }
+
+        if cutOff[profile.cacheKey] != true,
+           let format = preferredItags.lazy.compactMap({ Self.audioFormat(player, itag: $0) }).first
+               ?? Self.audioFormat(player, itag: 140)
+               ?? Self.fallbackAudioMP4Format(player),
+           let link = ChallengedURL(format: format) {
+            let answers = try await solver.solve(
+                n: link.n.map { [$0] } ?? [],
+                sig: link.sig.map { [$0] } ?? [],
+                variant: profile.solverVariant
+            )
+            if let url = link.solved(answers) {
+                var stream = Self.fileStream(format, url: url, player: player)
+                stream.tracking = tracking
+                if !verifyCutOff {
+                    return stream
+                }
+                let length = stream.contentLength ?? 0
+                let probeOffset: Int64 = length > Self.cutOffOffset ? max(Self.cutOffOffset, length - 1024) : 0
+                let fileCutOff = await isCutOff(stream, client: profile, at: probeOffset, allowShortProbe: true)
+                if !fileCutOff {
+                    return stream
+                }
+            }
+        }
+
+        if allowHLS, let hls {
+            return hls
+        }
+        throw YTMError.noAudioStream
+    }
+
+    /// The web/TV client's `/player`. Without the player version's STS it answers "The page
+    /// needs to be reloaded". Always asks in English so refusal reasons match `playabilityError`.
+    func webPlayer(_ videoID: String, as profile: ClientProfile = .webRemix) async throws -> JSON {
+        let sts = try await solver.signatureTimestamp(for: profile.solverVariant)
         let player = try await call("player", [
             "videoId": .string(videoID),
             "playbackContext": ["contentPlaybackContext": [
@@ -119,7 +258,7 @@ extension YTMClient {
             ]],
             "contentCheckOk": true,
             "racyCheckOk": true,
-        ])
+        ], as: profile, hlOverride: "en")
         if let error = Self.playabilityError(player["playabilityStatus"]) { throw error }
         return player
     }
@@ -175,7 +314,10 @@ extension YTMClient {
             guard let hls else { throw YTMError.noAudioStream }
             return hls
         }
-        if let hls, await isCutOff(file, client: client) { return hls }
+        if await isCutOff(file, client: client) {
+            if let hls { return hls }
+            throw YTMError.noAudioStream
+        }
         return file
     }
 
@@ -197,18 +339,28 @@ extension YTMClient {
     /// Whether googlevideo refuses this client's file bytes past 1 MiB on this network: one
     /// ranged GET at `offset`, just past the mark by default (403 there means cut off).
     /// ponytail: probed once per client and visitor ID (`fileRefused` renews it); per song if networks flip mid-run.
-    func isCutOff(_ file: ResolvedStream, client: ClientProfile, at offset: Int64 = cutOffOffset) async -> Bool {
-        guard let length = file.contentLength, length > Self.cutOffOffset else { return false }
-        if let known = cutOff[client.name] { return known }
+    func isCutOff(
+        _ file: ResolvedStream,
+        client: ClientProfile,
+        at offset: Int64 = cutOffOffset,
+        allowShortProbe: Bool = false
+    ) async -> Bool {
+        let length = file.contentLength ?? 0
+        if !allowShortProbe {
+            guard length > Self.cutOffOffset else { return false }
+        }
+        if let known = cutOff[client.cacheKey] { return known }
+        let end = length > 0 ? min(offset + 1023, length - 1) : offset + 1023
+        guard offset <= end else { return false }
         var request = URLRequest(url: file.url, timeoutInterval: 10)
         request.httpShouldHandleCookies = false
         request.setValue(client.userAgent, forHTTPHeaderField: "User-Agent")
-        request.setValue("bytes=\(offset)-\(offset + 1023)", forHTTPHeaderField: "Range")
+        request.setValue("bytes=\(offset)-\(end)", forHTTPHeaderField: "Range")
         // Offline or odd answers: no verdict, and the file is tried.
-        guard let (_, response) = try? await session.data(for: request),
+        guard let (_, response) = try? await session.dataWithTLSRetry(for: request),
               let status = (response as? HTTPURLResponse)?.statusCode,
               status == 403 || (200..<300).contains(status) else { return false }
-        cutOff[client.name] = status == 403
+        cutOff[client.cacheKey] = status == 403
         return status == 403
     }
 
@@ -220,12 +372,12 @@ extension YTMClient {
     /// ponytail: one new visitor ID per run; any later refusal (an expired URL's too) means HLS until relaunch.
     public func fileRefused() {
         if renewedVisitor {
-            for client in [ClientProfile.visionOS, .iosProducer] { cutOff[client.name] = true }
+            for client in [ClientProfile.visionOS, .iosProducer] { cutOff[client.cacheKey] = true }
         } else {
             renewedVisitor = true
             anonymousWeb = nil
             if auth == nil { web = nil }   // signed out, they ask with webConfig's visitor ID
-            for client in [ClientProfile.visionOS, .iosProducer] { cutOff[client.name] = nil }   // probed again
+            for client in [ClientProfile.visionOS, .iosProducer] { cutOff[client.cacheKey] = nil }   // probed again
         }
     }
 
@@ -241,6 +393,15 @@ extension YTMClient {
     /// track, else the default one.
     static func audioFormat(_ player: JSON, itag: Int) -> JSON? {
         let formats = player["streamingData"]["adaptiveFormats"].array.filter { $0["itag"].int == itag }
+        return formats.first(where: isOriginalTrack)
+            ?? formats.first(where: { $0["audioTrack"]["audioIsDefault"].bool == true }) ?? formats.first
+    }
+
+    /// Fallback audio-only MP4 format if none of the preferred itags are listed.
+    static func fallbackAudioMP4Format(_ player: JSON) -> JSON? {
+        let formats = player["streamingData"]["adaptiveFormats"].array.filter {
+            ($0["mimeType"].string ?? "").lowercased().hasPrefix("audio/mp4")
+        }
         return formats.first(where: isOriginalTrack)
             ?? formats.first(where: { $0["audioTrack"]["audioIsDefault"].bool == true }) ?? formats.first
     }

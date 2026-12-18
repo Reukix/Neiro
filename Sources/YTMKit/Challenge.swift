@@ -8,22 +8,40 @@ import JavaScriptCore
 /// with the two functions. That takes a few seconds, so its output is kept in Caches per
 /// player version; loading it again takes a fraction of a second.
 actor ChallengeSolver {
+    enum Variant: String, Sendable, Hashable {
+        /// 5-digit STS (`tv`): used by `WEB_REMIX`, `WEB`, `MWEB`, and `tv_samsung`.
+        case standard = "tv-player-ias.vflset/tv-player-ias.js"
+        /// 8-digit STS (`...001`, `tcl`): required by `tv_downgraded` (`yt-dlp` `_DEFAULT_AUTHED_CLIENTS`).
+        case tcl = "player_ias_tcl.vflset/en_US/base.js"
+
+        var cacheSuffix: String {
+            switch self {
+            case .standard: ""
+            case .tcl: "-tcl"
+            }
+        }
+    }
+
+    private struct LoadedVariant {
+        var playerID: String?
+        var sts = 0
+        var solvers: JSContext?
+        var checkedAt: Date?
+        var failedAt: Date?
+        var preparing: Task<Void, Error>?
+    }
+
     /// The player version is looked up again after this long.
     static let playerTTL: TimeInterval = 3600
-    /// After a failed preparation, the Premium path waits this long before trying again.
-    static let failureBackoff: TimeInterval = 600
+    /// After a failed preparation, wait briefly before trying again so transient proxy hiccups don't lock out playback.
+    static let failureBackoff: TimeInterval = 60
     /// yt-dlp's recommended variant for 5-digit-STS players (`tv`): it reads the challenges
     /// out of this one.
-    static let variant = "tv-player-ias.vflset/tv-player-ias.js"
+    static let variant = Variant.standard.rawValue
 
     private let session: URLSession
     private let cacheDirectory: URL
-    private var playerID: String?
-    private var sts = 0
-    private var solvers: JSContext?
-    private var checkedAt: Date?
-    private var failedAt: Date?
-    private var preparing: Task<Void, Error>?
+    private var states: [Variant: LoadedVariant] = [:]
 
     init(session: URLSession, cacheDirectory: URL = ChallengeSolver.defaultCache) {
         self.session = session
@@ -34,16 +52,23 @@ actor ChallengeSolver {
         URL.cachesDirectory.appending(path: "Neiro/player", directoryHint: .isDirectory)
     }
 
+    func clearBackoff() {
+        for key in states.keys {
+            states[key]?.failedAt = nil
+        }
+    }
+
     /// The current player's signature timestamp, which the `/player` request must carry for
     /// its URLs to match these solvers.
-    func signatureTimestamp() async throws -> Int {
-        try await prepare()
-        return sts
+    func signatureTimestamp(for variant: Variant = .standard) async throws -> Int {
+        try await prepare(variant)
+        return states[variant]?.sts ?? 0
     }
 
     /// Answers to `n` and `sig` challenges, by challenge.
-    func solve(n: [String], sig: [String]) async throws -> [String: String] {
-        try await prepare()
+    func solve(n: [String], sig: [String], variant: Variant = .standard) async throws -> [String: String] {
+        try await prepare(variant)
+        let solvers = states[variant]?.solvers
         guard let result = solvers?.objectForKeyedSubscript("_result") else { throw Self.failure("no solvers") }
         var answers: [String: String] = [:]
         for (name, challenges) in [("n", n), ("sig", sig)] {
@@ -65,48 +90,59 @@ actor ChallengeSolver {
     // MARK: Preparing a player version
 
     /// Ready solvers for the current player version, sharing one preparation between callers.
-    private func prepare() async throws {
-        if let checkedAt, Date().timeIntervalSince(checkedAt) < Self.playerTTL, solvers != nil { return }
-        if let failedAt, Date().timeIntervalSince(failedAt) < Self.failureBackoff {
+    private func prepare(_ variant: Variant) async throws {
+        var state = states[variant] ?? LoadedVariant()
+        if let checkedAt = state.checkedAt, Date().timeIntervalSince(checkedAt) < Self.playerTTL,
+           state.solvers != nil { return }
+        if let failedAt = state.failedAt, Date().timeIntervalSince(failedAt) < Self.failureBackoff {
             throw Self.failure("waiting after a failed player preparation")
         }
-        if let preparing { return try await preparing.value }
-        let task = Task { try await load() }
-        preparing = task
-        defer { preparing = nil }
+        if let preparing = state.preparing { return try await preparing.value }
+        let task = Task { try await load(variant) }
+        state.preparing = task
+        states[variant] = state
+        defer { states[variant]?.preparing = nil }
         do {
             try await task.value
-            checkedAt = Date()
-            failedAt = nil
+            states[variant]?.checkedAt = Date()
+            states[variant]?.failedAt = nil
         } catch is CancellationError {
             throw CancellationError()
         } catch {
-            failedAt = Date()
+            states[variant]?.failedAt = Date()
             throw error
         }
     }
 
-    private func load() async throws {
+    private func load(_ variant: Variant) async throws {
         let id = try await currentPlayerID()
-        if id == playerID, solvers != nil { return }
-        let file = cacheDirectory.appending(path: "\(id).js")
+        if states[variant]?.playerID == id, states[variant]?.solvers != nil { return }
+        let file = cacheDirectory.appending(path: "\(id)\(variant.cacheSuffix).js")
         let code: String
         let sts: Int
         if let cached = try? String(contentsOf: file, encoding: .utf8), let (s, c) = Self.splitCache(cached) {
             (sts, code) = (s, c)
         } else {
-            let url = URL(string: "https://www.youtube.com/s/player/\(id)/\(Self.variant)")!
+            let url = URL(string: "https://www.youtube.com/s/player/\(id)/\(variant.rawValue)")!
             let script = String(bytes: try await fetch(url), encoding: .utf8) ?? ""
             guard let found = Self.signatureTimestamp(in: script) else { throw Self.failure("no STS in player \(id)") }
             (sts, code) = (found, try Self.preprocess(script))
-            // Only the current version is worth keeping.
-            try? FileManager.default.removeItem(at: cacheDirectory)
+            // Keep sibling variants of the current player ID while pruning older player versions.
             try? FileManager.default.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
+            if let existing = try? FileManager.default.contentsOfDirectory(
+                at: cacheDirectory, includingPropertiesForKeys: nil
+            ) {
+                for old in existing where !old.lastPathComponent.hasPrefix(id) {
+                    try? FileManager.default.removeItem(at: old)
+                }
+            }
             try? "\(sts)\n\(code)".write(to: file, atomically: true, encoding: .utf8)
         }
-        solvers = try Self.solvers(code)
-        playerID = id
-        self.sts = sts
+        var state = states[variant] ?? LoadedVariant()
+        state.solvers = try Self.solvers(code)
+        state.playerID = id
+        state.sts = sts
+        states[variant] = state
     }
 
     /// The player version every page loads now, from the iframe API script.
@@ -120,7 +156,7 @@ actor ChallengeSolver {
         var request = URLRequest(url: url, timeoutInterval: 30)
         request.httpShouldHandleCookies = false
         request.setValue(ClientProfile.safariUA, forHTTPHeaderField: "User-Agent")
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await session.dataWithTLSRetry(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else { throw YTMError.http(status: status, message: url.absoluteString) }
         return data

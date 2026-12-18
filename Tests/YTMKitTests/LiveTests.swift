@@ -106,6 +106,14 @@ struct Live {
         #expect(solvedEnd == 403, "anonymous web files now play to the end: the Premium probe needs another look")
     }
 
+    /// Verifies the 8-digit STS (`tcl`) player JS variant used by `tv_downgraded` (`_DEFAULT_AUTHED_CLIENTS`).
+    @Test func tclChallengeVariant() async throws {
+        let sts = try await live.solver.signatureTimestamp(for: .tcl)
+        #expect(sts >= 10_000_000, "tcl variant must provide an 8-digit signature timestamp")
+        let answers = try await live.solver.solve(n: ["testChallenge1234"], sig: [], variant: .tcl)
+        #expect(answers["testChallenge1234"]?.isEmpty == false)
+    }
+
     /// AVFoundation itself says it can play the URL; the length it reads, in seconds.
     func playableDuration(_ url: URL) async throws -> Double {
         let (playable, duration) = try await AVURLAsset(url: url).load(.isPlayable, .duration)
