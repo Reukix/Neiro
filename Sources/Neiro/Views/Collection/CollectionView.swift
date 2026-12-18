@@ -26,7 +26,7 @@ struct CollectionView: View {
                                          art: page.thumbnails.url(atLeast: 400),
                                          summary: songs.canShape ? songs.tracks.summary : dotted(page.summary ?? ""),
                                          tracks: songs.tracks, source: page.title,
-                                         download: downloadItem(page), own: songs.canShape ? songs : nil,
+                                         download: downloadItem(page), own: songs.card != nil ? songs : nil,
                                          addSongs: songs.card == nil ? nil : { addSongs(scroller) })
                             .padding(.bottom, 16)
                         if songs.tracks.isEmpty && songs.card != nil {

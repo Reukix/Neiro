@@ -102,7 +102,7 @@ extension YTMClient {
             var body: [String: JSON] = ["videoId": .string(id), "isAudioOnly": true,
                                         "enablePersistentPlaylistPanel": true]
             if let kept { body["playlistId"] = .string(kept) }
-            let queue = Pages.radio(try await call("next", body))
+            let queue = Pages.radio(try await call("next", body), audioOnly: false)
             guard let track = queue.first(where: { $0.videoID == id }) else {
                 _ = try await stream(videoID: id)   // throws why it won't play
                 throw YTMError.badResponse("no song at \(id)")

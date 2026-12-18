@@ -11,6 +11,7 @@ struct HistoryView: View {
     @State private var filterText = ""
     @State private var isLoading = true
     @State private var errorMessage: String?
+    @State private var actionError: String?
 
     private var filteredSections: [HistorySection] {
         let query = filterText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -49,16 +50,17 @@ struct HistoryView: View {
                     ForEach(filteredSections) { section in
                         Section(section.title) {
                             let tracks = section.items.map(\.track)
-                            ForEach(Array(section.items.enumerated()), id: \.element.id) { idx, entry in
+                            let rows = Self.numberedRows(section.items)
+                            ForEach(rows) { row in
                                 TrackRowView(
-                                    track: entry.track,
-                                    onPlay: { player.play(tracks, startingAt: idx) },
+                                    track: row.entry.track,
+                                    onPlay: { player.play(tracks, startingAt: row.index) },
                                     onNavigate: onNavigate
                                 )
                                 .swipeActions {
-                                    if let token = entry.feedbackToken {
+                                    if let token = row.entry.feedbackToken {
                                         Button(role: .destructive) {
-                                            Task { await remove(entry: entry, in: section.id, token: token) }
+                                            Task { await remove(entry: row.entry, in: section.id, token: token) }
                                         } label: {
                                             Label("Remove", systemImage: "trash")
                                         }
@@ -79,6 +81,16 @@ struct HistoryView: View {
         .searchable(text: $filterText, prompt: "Filter history")
         .task {
             await load()
+        }
+        .alert("Couldn't Load History", isPresented: Binding(
+            get: { actionError != nil },
+            set: { if !$0 { actionError = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            if let actionError {
+                Text(actionError)
+            }
         }
     }
 
@@ -102,6 +114,22 @@ struct HistoryView: View {
                     sections.remove(at: sIdx)
                 }
             }
-        } catch {}
+        } catch {
+            actionError = error.localizedDescription
+        }
+    }
+
+    private struct HistoryRowEntry: Identifiable {
+        let id: String
+        let index: Int
+        let entry: HistoryItem
+    }
+
+    private static func numberedRows(_ items: [HistoryItem]) -> [HistoryRowEntry] {
+        var seen = Set<String>()
+        return items.enumerated().map { idx, entry in
+            let id = seen.insert(entry.id).inserted ? entry.id : "\(entry.id)#\(idx)"
+            return HistoryRowEntry(id: id, index: idx, entry: entry)
+        }
     }
 }

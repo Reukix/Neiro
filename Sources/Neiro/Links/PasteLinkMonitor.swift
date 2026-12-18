@@ -21,9 +21,10 @@ struct PasteLinkMonitor: NSViewRepresentable {
             monitor = nil
             guard window != nil else { return }
             monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
                 guard let self, let window = self.window, event.window === window, window.attachedSheet == nil,
-                      event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
-                      event.charactersIgnoringModifiers == "v",
+                      modifiers == .command,
+                      event.charactersIgnoringModifiers?.lowercased() == "v",
                       !(window.firstResponder is NSText),   // a text field's editor pastes for itself
                       let text = NSPasteboard.general.string(forType: .string), YouTubeLink(text) != nil
                 else { return event }

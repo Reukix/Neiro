@@ -24,10 +24,14 @@ extension Pages {
         var (tracks, token) = playlist(v)
         if isAlbum {
             tracks = tracks.map { t in
-                Track(videoID: t.videoID, title: t.title, artists: t.artists.isEmpty ? artists : t.artists,
-                      album: t.album ?? BrowseLink(name: title, browseID: browseID), duration: t.duration,
-                      thumbnails: t.thumbnails.isEmpty ? thumbs : t.thumbnails, isExplicit: t.isExplicit,
-                      isVideo: t.isVideo)
+                var updated = Track(videoID: t.videoID, title: t.title, artists: t.artists.isEmpty ? artists : t.artists,
+                                    album: t.album ?? BrowseLink(name: title, browseID: browseID), duration: t.duration,
+                                    thumbnails: t.thumbnails.isEmpty ? thumbs : t.thumbnails, isExplicit: t.isExplicit,
+                                    isVideo: t.isVideo)
+                updated.setVideoID = t.setVideoID
+                updated.note = t.note
+                updated.plays = t.plays
+                return updated
             }
         } else if browseID.hasPrefix("MPSP") {   // a podcast's episodes don't name its channel: its head does
             tracks = tracks.map { episode in
@@ -49,7 +53,9 @@ extension Pages {
             let second = v["contents"]["twoColumnBrowseResultsRenderer"]["secondaryContents"]["sectionListRenderer"]
             page.suggestions = second["continuations"][0]["nextContinuationData"]["continuation"].string
             let shelf = second["contents"][0]["musicPlaylistShelfRenderer"]
-            let menu = shelf["header"]["musicSideAlignedItemRenderer"]["startItems"][0]["sortFilterSubMenuRenderer"]
+            let shelfHeader = shelf["header"]["musicSideAlignedItemRenderer"]
+            let headerItems = shelfHeader["startItems"].array + shelfHeader["endItems"].array
+            let menu = headerItems.lazy.map { $0["sortFilterSubMenuRenderer"] }.first { !$0.isNull } ?? .null
             page.sorts = menu["subMenuItems"].array.compactMap(playlistSort)
         }
         return page
@@ -164,15 +170,16 @@ extension Pages {
                           views: about.flatMap { text($0["subheader"]) }, isChannel: immersive.isNull)
     }
 
-    /// A radio's songs: `next`'s queue panel (an item may come wrapped with its other version),
-    /// without its videos when it has songs too, as YouTube Music plays it audio-only.
-    static func radio(_ v: JSON) -> [Track] { radioPage(v).tracks }
+    /// A radio's songs: `next`'s queue panel (an item may come wrapped with its other version).
+    /// When `audioOnly` is true, strips videos if songs are also present (YouTube Music's audio-only radio);
+    /// when false (e.g. opening an explicit video/playlist link), keeps all items including videos.
+    static func radio(_ v: JSON, audioOnly: Bool = true) -> [Track] { radioPage(v, audioOnly: audioOnly).tracks }
 
     /// A radio's first page, and the way to its next (`nextRadioContinuationData`).
-    static func radioPage(_ v: JSON) -> RadioPage {
+    static func radioPage(_ v: JSON, audioOnly: Bool = true) -> RadioPage {
         let tabbed = v["contents"]["singleColumnMusicWatchNextResultsRenderer"]["tabbedRenderer"]
         let tab = tabbed["watchNextTabbedResultsRenderer"]["tabs"][0]["tabRenderer"]
-        return radioPanel(tab["content"]["musicQueueRenderer"]["content"]["playlistPanelRenderer"])
+        return radioPanel(tab["content"]["musicQueueRenderer"]["content"]["playlistPanelRenderer"], audioOnly: audioOnly)
     }
 
     /// A radio's next page: `next` with its continuation.
@@ -180,7 +187,7 @@ extension Pages {
         radioPanel(v["continuationContents"]["playlistPanelContinuation"])
     }
 
-    private static func radioPanel(_ panel: JSON) -> RadioPage {
+    private static func radioPanel(_ panel: JSON, audioOnly: Bool = true) -> RadioPage {
         let tracks = panel["contents"].array
             .compactMap { item -> Track? in
                 let wrapped = item["playlistPanelVideoWrapperRenderer"]["primaryRenderer"]["playlistPanelVideoRenderer"]
@@ -191,8 +198,8 @@ extension Pages {
                              labelled: false, thumbnails: thumbnailList(r["thumbnail"]["thumbnails"]),
                              explicit: isExplicit(r["badges"]), watch: r["navigationEndpoint"]["watchEndpoint"])
             }
-        let songs = tracks.filter { !$0.isVideo }
-        return RadioPage(tracks: songs.isEmpty ? tracks : songs,
+        let filtered = audioOnly ? tracks.filter { !$0.isVideo } : tracks
+        return RadioPage(tracks: filtered.isEmpty ? tracks : filtered,
                          continuation: panel["continuations"][0]["nextRadioContinuationData"]["continuation"].string)
     }
 }

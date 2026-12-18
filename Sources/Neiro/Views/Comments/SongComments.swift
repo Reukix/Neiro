@@ -136,7 +136,11 @@ final class SongComments {
         let videoID = videoID
         let page = try? await ytm.comments(token)
         guard videoID == self.videoID else { return }
-        threads[commentID]?.replies += page?.comments ?? []
+        if let incoming = page?.comments {
+            var existingIDs = Set(threads[commentID]?.replies.map(\.id) ?? [])
+            let uniqueIncoming = incoming.filter { existingIDs.insert($0.id).inserted }
+            threads[commentID]?.replies += uniqueIncoming
+        }
         threads[commentID]?.continuation = page?.continuation ?? (page == nil ? token : nil)   // failed: offer it again
         threads[commentID]?.isLoading = false
     }
@@ -191,7 +195,12 @@ final class SongComments {
             let mine = posted
                 ?? Comment(posted: text, by: account?.handle ?? account?.name ?? "", avatar: account?.photo)
             if let target {
-                threads[target.thread, default: Thread(isLoading: false)].replies.append(mine)
+                if threads[target.thread] == nil {
+                    let existingToken = comments.first { $0.id == target.thread }?.repliesToken
+                    threads[target.thread] = Thread(replies: [mine], continuation: existingToken, isLoading: false)
+                } else {
+                    threads[target.thread]?.replies.append(mine)
+                }
                 openThreads.insert(target.thread)
             } else {
                 comments.insert(mine, at: 0)

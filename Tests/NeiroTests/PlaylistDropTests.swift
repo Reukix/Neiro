@@ -64,4 +64,12 @@ struct PlaylistDropTests {
         #expect([song(1)].summary == "1 song · \(oneMin)")
         #expect([song(1), song(2, seconds: 120)].summary == "2 songs · \(threeMin)")
     }
+
+    @Test func editablePlaylistStillKeepsCardWhenATrackLacksEntryID() {
+        let tracks = [song(1, entry: true), song(2, entry: false)]
+        let (songs, account) = own(tracks)
+        #expect(songs.card != nil, "editable playlist metadata and sort remain accessible")
+        #expect(!songs.canShape, "manual row moves stay disabled until every row has a setVideoID")
+        withExtendedLifetime(account) {}
+    }
 }

@@ -9,6 +9,7 @@ final class OpusServer {
     private let ytm: YTMClient
     private var listener: NWListener?
     private var port: NWEndpoint.Port?
+    private(set) var isReady = false
     private var waiting: [CheckedContinuation<Bool, Never>] = []
     private var decks: [Int: (name: String, stream: ResolvedStream)] = [:]
     private var failures: Set<String> = []
@@ -20,42 +21,56 @@ final class OpusServer {
     }
 
     func start() async -> Bool {
-        if port != nil { return true }
+        if isReady, port != nil { return true }
+        if let existing = listener, waiting.isEmpty {
+            existing.stateUpdateHandler = nil
+            existing.cancel()
+            listener = nil
+            port = nil
+            isReady = false
+        }
         if listener == nil {
             let params = NWParameters.tcp
             params.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: .any)
-            guard let listener = try? NWListener(using: params) else { return false }
-            self.listener = listener
-            listener.newConnectionHandler = { [weak self] connection in
+            guard let newListener = try? NWListener(using: params) else { return false }
+            self.listener = newListener
+            newListener.newConnectionHandler = { [weak self] connection in
                 MainActor.assumeIsolated {
                     connection.start(queue: .main)
                     self?.receive(connection, Data())
                 }
             }
-            listener.stateUpdateHandler = { [weak self] state in
-                MainActor.assumeIsolated { self?.handleState(state) }
+            newListener.stateUpdateHandler = { [weak self, weak newListener] state in
+                MainActor.assumeIsolated {
+                    guard let self, let newListener else { return }
+                    self.handleState(state, from: newListener)
+                }
             }
-            listener.start(queue: .main)
+            newListener.start(queue: .main)
         }
         return await withCheckedContinuation { waiting.append($0) }
     }
 
     func url(for stream: ResolvedStream, deck: Int) -> URL? {
-        guard let port, stream.opusInitSegment != nil else { return nil }
+        guard isReady, let port, stream.opusInitSegment != nil else { return nil }
         let name = UUID().uuidString
         decks[deck] = (name, stream)
         return URL(string: "http://127.0.0.1:\(port.rawValue)/\(name)/song.m3u8")
     }
 
-    private func handleState(_ state: NWListener.State) {
+    private func handleState(_ state: NWListener.State, from source: NWListener) {
+        guard listener === source else { return }
         switch state {
         case .ready:
-            port = listener?.port
-            finishWaiting(port != nil)
-        case .failed, .cancelled:
-            listener?.cancel()
+            port = source.port
+            isReady = port != nil
+            finishWaiting(isReady)
+        case .waiting, .failed, .cancelled:
+            source.stateUpdateHandler = nil
+            source.cancel()
             listener = nil
             port = nil
+            isReady = false
             finishWaiting(false)
         default:
             break

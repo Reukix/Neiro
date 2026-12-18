@@ -28,15 +28,15 @@ struct NeiroiOSApp: App {
         }
 
         playerEngine.bindLikeActions(
-            isLiked: {
-                guard let id = playerEngine.current?.videoID else { return false }
+            isLiked: { [weak playerEngine, weak accountStore] in
+                guard let id = playerEngine?.current?.videoID, let accountStore else { return false }
                 return accountStore.isLiked(id)
             },
-            toggle: {
-                guard let id = playerEngine.current?.videoID else { return }
+            toggle: { [weak playerEngine, weak accountStore] in
+                guard let id = playerEngine?.current?.videoID, let accountStore else { return }
                 Task {
                     await accountStore.toggleLike(videoID: id)
-                    playerEngine.syncNowPlaying()
+                    playerEngine?.syncNowPlaying()
                 }
             }
         )
@@ -44,17 +44,31 @@ struct NeiroiOSApp: App {
         lyricsStore.onLyricsChanged = { [weak playerEngine] in
             playerEngine?.syncNowPlaying()
         }
+        lyricsStore.onPreferencesChanged = { [weak playerEngine, weak lyricsStore] in
+            guard let playerEngine, let lyricsStore, let current = playerEngine.current else { return }
+            Task {
+                await lyricsStore.load(for: current, liveDuration: playerEngine.duration)
+            }
+        }
+
+        final class TrackChangeTracker: @unchecked Sendable {
+            var task: Task<Void, Never>?
+        }
+        let tracker = TrackChangeTracker()
 
         playerEngine.bindLyrics(
-            liveLine: { [weak lyricsStore] position in
-                lyricsStore?.activeLyricLine(at: position)
+            liveLine: { [weak lyricsStore, weak playerEngine] position in
+                lyricsStore?.activeLyricLine(at: position, forVideoID: playerEngine?.current?.videoID)
             },
-            onTrackChanged: { [weak lyricsStore] current, upNext, duration in
+            onTrackChanged: { [weak lyricsStore, weak playerEngine] current, upNext, duration in
+                tracker.task?.cancel()
                 guard let lyricsStore else { return }
-                Task {
+                let targetID = current?.videoID
+                tracker.task = Task {
                     await lyricsStore.load(for: current, liveDuration: duration)
+                    guard !Task.isCancelled, playerEngine?.current?.videoID == targetID else { return }
                     lyricsStore.preloadUpNext(upNext)
-                    lyricsStore.loadRelated(for: current?.videoID)
+                    lyricsStore.loadRelated(for: targetID)
                 }
             }
         )
@@ -77,12 +91,16 @@ struct NeiroiOSApp: App {
                 .environment(coordinator)
                 .tint(theme.accent)
                 .task {
-                    await account.restoreIfAvailable()
-                    if let current = player.current {
-                        await lyrics.load(for: current, liveDuration: player.duration)
-                        lyrics.preloadUpNext(player.upNext)
-                        lyrics.loadRelated(for: current.videoID)
-                    }
+                    async let restoreAccount: Void = account.restoreIfAvailable()
+                    async let loadInitialLyrics: Void = { @MainActor in
+                        if let current = player.current {
+                            await lyrics.load(for: current, liveDuration: player.duration)
+                            lyrics.preloadUpNext(player.upNext)
+                            lyrics.loadRelated(for: current.videoID)
+                        }
+                    }()
+                    _ = await (restoreAccount, loadInitialLyrics)
+                    player.syncNowPlaying()
                 }
                 .onChange(of: player.upNext?.videoID) {
                     lyrics.preloadUpNext(player.upNext)

@@ -108,5 +108,13 @@ private struct SignInWebView: UIViewRepresentable {
         func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) {
             isLoading = false
         }
+
+        func webView(
+            _ webView: WKWebView,
+            didFailProvisionalNavigation navigation: WKNavigation!,
+            withError error: any Error
+        ) {
+            isLoading = false
+        }
     }
 }

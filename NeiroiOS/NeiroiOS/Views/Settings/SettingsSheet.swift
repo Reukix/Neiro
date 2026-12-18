@@ -70,8 +70,8 @@ struct SettingsSheet: View {
                         }
                     } else {
                         Button {
+                            coordinator.pendingSignInAfterSettings = true
                             dismiss()
-                            coordinator.showSignIn = true
                         } label: {
                             Label("Sign in to YouTube Music", systemImage: "person.crop.circle.badge.plus")
                         }
@@ -221,7 +221,7 @@ struct SettingsSheet: View {
                         HStack {
                             Text("Crossfade")
                             Spacer()
-                            Text(player.crossfadeSeconds < 0.5 ? "Off" : String(format: "%.0f s", player.crossfadeSeconds))
+                            Text(player.crossfadeSeconds < 0.5 ? String(localized: "Off") : String(format: "%.0f s", player.crossfadeSeconds))
                                 .foregroundStyle(.secondary)
                                 .monospacedDigit()
                         }

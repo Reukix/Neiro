@@ -16,7 +16,9 @@ struct ArtistDetailView: View {
     @State private var page: ArtistPage?
     @State private var isSubscribed = false
     @State private var isLoading = true
+    @State private var isStartingRadio = false
     @State private var errorMessage: String?
+    @State private var actionError: String?
     @State private var headerState = ScrollHeaderState()
     @State private var containerSize: CGSize = CGSize(width: 393, height: 844)
 
@@ -63,8 +65,21 @@ struct ArtistDetailView: View {
                 )
             }
         }
-        .task {
+        .task(id: browseID) {
+            page = nil
+            errorMessage = nil
+            isSubscribed = false
             await load()
+        }
+        .alert("Couldn't Load", isPresented: Binding(
+            get: { actionError != nil },
+            set: { if !$0 { actionError = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            if let actionError {
+                Text(actionError)
+            }
         }
     }
 
@@ -161,18 +176,23 @@ struct ArtistDetailView: View {
                 HStack(spacing: 12) {
                     if let radioID = page.radio {
                         Button {
-                            Task {
-                                if let radioTracks = try? await ytm.radio(playlistID: radioID), !radioTracks.isEmpty {
-                                    player.play(radioTracks, startingAt: 0)
-                                }
-                            }
+                            Task { await startArtistRadio(radioID) }
                         } label: {
-                            Label("Radio", systemImage: "dot.radiowaves.left.and.right")
-                                .fontWeight(.semibold)
-                                .frame(minWidth: 124)
-                                .padding(.vertical, 6)
+                            HStack(spacing: 6) {
+                                if isStartingRadio {
+                                    ProgressView()
+                                        .controlSize(.small)
+                                } else {
+                                    Image(systemName: "dot.radiowaves.left.and.right")
+                                }
+                                Text("Radio")
+                            }
+                            .fontWeight(.semibold)
+                            .frame(minWidth: 124)
+                            .padding(.vertical, 6)
                         }
                         .buttonStyle(.borderedProminent)
+                        .disabled(isStartingRadio)
                     }
 
                     if account.isSignedIn, let channelID = page.channelID {
@@ -222,18 +242,23 @@ struct ArtistDetailView: View {
             HStack(spacing: 12) {
                 if let radioID = page.radio {
                     Button {
-                        Task {
-                            if let radioTracks = try? await ytm.radio(playlistID: radioID), !radioTracks.isEmpty {
-                                player.play(radioTracks, startingAt: 0)
-                            }
-                        }
+                        Task { await startArtistRadio(radioID) }
                     } label: {
-                        Label("Radio", systemImage: "dot.radiowaves.left.and.right")
-                            .fontWeight(.semibold)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 6)
+                        HStack(spacing: 6) {
+                            if isStartingRadio {
+                                ProgressView()
+                                    .controlSize(.small)
+                            } else {
+                                Image(systemName: "dot.radiowaves.left.and.right")
+                            }
+                            Text("Radio")
+                        }
+                        .fontWeight(.semibold)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
                     }
                     .buttonStyle(.borderedProminent)
+                    .disabled(isStartingRadio)
                 }
 
                 if account.isSignedIn, let channelID = page.channelID {
@@ -262,14 +287,32 @@ struct ArtistDetailView: View {
         .frame(maxWidth: .infinity)
     }
 
+    private func startArtistRadio(_ radioID: String) async {
+        guard !isStartingRadio else { return }
+        isStartingRadio = true
+        defer { isStartingRadio = false }
+        do {
+            let radioTracks = try await ytm.radio(playlistID: radioID)
+            guard !Task.isCancelled else { return }
+            if !radioTracks.isEmpty {
+                player.play(radioTracks, startingAt: 0)
+            }
+        } catch {
+            guard !Task.isCancelled else { return }
+            actionError = error.localizedDescription
+        }
+    }
+
     private func load() async {
         isLoading = true
         errorMessage = nil
         do {
             let fetched = try await ytm.artist(browseID)
+            guard !Task.isCancelled else { return }
             page = fetched
             isSubscribed = fetched.isSubscribed
         } catch {
+            guard !Task.isCancelled else { return }
             errorMessage = error.localizedDescription
         }
         isLoading = false

@@ -56,9 +56,10 @@ enum Pages {
     /// unfiltered results ("Song • Marshmello • 108M plays"). Read wherever they come.
     static func searchSuggestions(_ v: JSON) -> SearchSuggestions {
         let rows = v["contents"].array.flatMap { $0["searchSuggestionsSectionRenderer"]["contents"].array }
+        var seenQueries = Set<String>()
         let queries = rows.compactMap { row in
             text(row["searchSuggestionRenderer"]["suggestion"]) ?? text(row["historySuggestionRenderer"]["suggestion"])
-        }
+        }.filter { seenQueries.insert($0).inserted }
         return SearchSuggestions(queries: queries, hits: rows.compactMap { item($0, labelled: true) })
     }
 

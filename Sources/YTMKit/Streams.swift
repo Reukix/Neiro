@@ -23,6 +23,8 @@ extension YTMClient {
         }
         do {
             return try await anonymousStream(videoID, quality: quality, allowOpus: allowOpus)
+        } catch is CancellationError {
+            throw CancellationError()
         } catch {
             let webItags = quality == .highest ? [141, 140] : (quality == .low ? [139, 140] : [140])
             if let stream = try await accountStream(videoID, preferredItags: webItags) { return stream }

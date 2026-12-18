@@ -19,8 +19,10 @@ struct AddToPlaylistMenu: View {
             if !rest.isEmpty {
                 Section { ForEach(rest, id: \.browseID, content: item) }
             }
-            Section {
-                Button("New Playlist…", systemImage: "plus", action: makePlaylist)
+            if newPlaylist != nil {
+                Section {
+                    Button("New Playlist…", systemImage: "plus", action: makePlaylist)
+                }
             }
         }
     }

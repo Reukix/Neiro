@@ -21,6 +21,9 @@ final class AccountStore {
     private(set) var lastError: String?
 
     @ObservationIgnored private var session: YouTubeSession?
+    @ObservationIgnored private var sessionGeneration = 0
+    @ObservationIgnored private var activationTask: Task<Void, Never>?
+    @ObservationIgnored private var pendingRatings: [String: Bool] = [:]
 
     init(ytm: YTMClient) {
         self.ytm = ytm
@@ -43,12 +46,19 @@ final class AccountStore {
 
     func switchChannel(pageID: String?) async {
         guard let cookies = KeychainStore.string(for: Self.cookiesKey), !cookies.isEmpty else { return }
+        info = nil
+        likedVideoIDs = []
+        editablePlaylists = []
         activePageID = pageID
         UserDefaults.standard.set(pageID, forKey: Self.pageIDKey)
         await activate(cookies: cookies, pageID: pageID, persist: false)
     }
 
     func signOut() async {
+        sessionGeneration += 1
+        activationTask?.cancel()
+        activationTask = nil
+        pendingRatings = [:]
         session = nil
         info = nil
         channels = []
@@ -64,43 +74,71 @@ final class AccountStore {
     }
 
     private func activate(cookies: String, pageID: String?, persist: Bool) async {
+        activationTask?.cancel()
+        sessionGeneration += 1
+        let gen = sessionGeneration
+        pendingRatings = [:]
         if persist {
             KeychainStore.set(cookies, for: Self.cookiesKey)
             UserDefaults.standard.set(pageID, forKey: Self.pageIDKey)
         }
-        let ytSession = YouTubeSession(cookies: cookies, pageID: pageID) { updated in
-            KeychainStore.set(updated, for: Self.cookiesKey)
+        let ytSession = YouTubeSession(cookies: cookies, pageID: pageID) { [weak self] updated in
+            Task { @MainActor in
+                guard let self, self.sessionGeneration == gen, self.isSignedIn else { return }
+                KeychainStore.set(updated, for: Self.cookiesKey)
+            }
         }
         session = ytSession
         activePageID = pageID
         await ytm.setAuth(ytSession)
+        guard sessionGeneration == gen else { return }
         await ytSession.startRotating()
+        guard sessionGeneration == gen else { return }
         isSignedIn = true
         sessionVersion += 1
 
-        do {
-            async let accountTask = ytm.account()
-            async let listTask = try? ytm.accountList()
-            let fetchedInfo = try await accountTask
-            info = fetchedInfo
-            channels = (await listTask)?.channels ?? []
-            lastError = nil
-            await refreshLibraryMetadata()
-        } catch YTMError.signedOut {
-            await signOut()
-        } catch {
-            lastError = error.localizedDescription
+        let task = Task { [weak self] in
+            guard let self else { return }
+            do {
+                async let accountTask = ytm.account()
+                async let listTask = try? ytm.accountList()
+                let fetchedInfo = try await accountTask
+                guard !Task.isCancelled, self.sessionGeneration == gen, self.session === ytSession else { return }
+                info = fetchedInfo
+                channels = (await listTask)?.channels ?? []
+                guard !Task.isCancelled, self.sessionGeneration == gen, self.session === ytSession else { return }
+                lastError = nil
+                await refreshLibraryMetadata()
+            } catch YTMError.signedOut {
+                if !Task.isCancelled, self.sessionGeneration == gen {
+                    await signOut()
+                }
+            } catch {
+                if !Task.isCancelled, self.sessionGeneration == gen {
+                    lastError = error.localizedDescription
+                }
+            }
         }
+        activationTask = task
+        await task.value
     }
 
     func refreshLibraryMetadata() async {
         guard isSignedIn else { return }
+        let gen = sessionGeneration
         async let likes = try? ytm.likedSongs()
         async let playlists = try? ytm.playlists()
-        if let tracks = await likes {
-            likedVideoIDs = Set(tracks.map(\.videoID))
+        let fetchedLikes = await likes
+        let fetchedPlaylists = await playlists
+        guard sessionGeneration == gen, isSignedIn else { return }
+        if let tracks = fetchedLikes {
+            var updated = Set(tracks.map(\.videoID))
+            for (videoID, wantedLiked) in pendingRatings {
+                if wantedLiked { updated.insert(videoID) } else { updated.remove(videoID) }
+            }
+            likedVideoIDs = updated
         }
-        if let lists = await playlists {
+        if let lists = fetchedPlaylists {
             editablePlaylists = lists.filter(\.isEditable)
         }
     }
@@ -111,37 +149,57 @@ final class AccountStore {
 
     func toggleLike(videoID: String) async {
         guard isSignedIn else { return }
+        let gen = sessionGeneration
         let wasLiked = likedVideoIDs.contains(videoID)
-        if wasLiked {
-            likedVideoIDs.remove(videoID)
-        } else {
+        let targetLiked = !wasLiked
+        pendingRatings[videoID] = targetLiked
+        if targetLiked {
             likedVideoIDs.insert(videoID)
+        } else {
+            likedVideoIDs.remove(videoID)
         }
         do {
-            try await ytm.rate(videoID, wasLiked ? .indifferent : .like)
-        } catch {
-            // Roll back on failure.
-            if wasLiked {
-                likedVideoIDs.insert(videoID)
-            } else {
-                likedVideoIDs.remove(videoID)
+            try await ytm.rate(videoID, targetLiked ? .like : .indifferent)
+            if sessionGeneration == gen, pendingRatings[videoID] == targetLiked {
+                pendingRatings[videoID] = nil
             }
-            lastError = error.localizedDescription
+        } catch {
+            // Roll back on failure only if still in the same session and no newer toggle superseded this one.
+            if sessionGeneration == gen, isSignedIn, pendingRatings[videoID] == targetLiked {
+                pendingRatings[videoID] = nil
+                if wasLiked {
+                    likedVideoIDs.insert(videoID)
+                } else {
+                    likedVideoIDs.remove(videoID)
+                }
+            }
+            if sessionGeneration == gen {
+                lastError = error.localizedDescription
+            }
         }
     }
 
     func setRating(_ rating: Rating, videoID: String) async {
         guard isSignedIn else { return }
+        let gen = sessionGeneration
         let previous = likedVideoIDs.contains(videoID)
-        if rating == .like {
+        let targetLiked = rating == .like
+        pendingRatings[videoID] = targetLiked
+        if targetLiked {
             likedVideoIDs.insert(videoID)
         } else {
             likedVideoIDs.remove(videoID)
         }
         do {
             try await ytm.rate(videoID, rating)
+            if sessionGeneration == gen, pendingRatings[videoID] == targetLiked {
+                pendingRatings[videoID] = nil
+            }
         } catch {
-            if previous { likedVideoIDs.insert(videoID) } else { likedVideoIDs.remove(videoID) }
+            if sessionGeneration == gen, isSignedIn, pendingRatings[videoID] == targetLiked {
+                pendingRatings[videoID] = nil
+                if previous { likedVideoIDs.insert(videoID) } else { likedVideoIDs.remove(videoID) }
+            }
         }
     }
 

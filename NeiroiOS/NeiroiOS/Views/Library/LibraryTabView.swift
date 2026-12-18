@@ -12,9 +12,10 @@ struct LibraryTabView: View {
 
     @State private var playlists: [PlaylistCard] = []
     @State private var isLoading = false
+    @State private var playlistsError: String?
+    @State private var actionError: String?
     @State private var showCreatePlaylist = false
     @State private var newPlaylistTitle = ""
-    @State private var newPlaylistPrivacy: PlaylistPrivacy = .private
 
     var body: some View {
         Group {
@@ -88,6 +89,17 @@ struct LibraryTabView: View {
                                 ProgressView()
                                 Spacer()
                             }
+                        } else if let playlistsError, playlists.isEmpty {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text(playlistsError)
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                                Button("Retry") {
+                                    Task { await loadPlaylists() }
+                                }
+                                .buttonStyle(.bordered)
+                            }
+                            .padding(.vertical, 4)
                         } else {
                             ForEach(playlists.filter { $0.browseID != "VLLM" }, id: \.browseID) { playlist in
                                 Button {
@@ -154,9 +166,23 @@ struct LibraryTabView: View {
                 newPlaylistTitle = ""
                 guard !title.isEmpty else { return }
                 Task {
-                    _ = try? await account.createPlaylist(title: title, privacy: newPlaylistPrivacy)
-                    await loadPlaylists()
+                    do {
+                        _ = try await account.createPlaylist(title: title, privacy: .private)
+                        await loadPlaylists()
+                    } catch {
+                        actionError = error.localizedDescription
+                    }
                 }
+            }
+        }
+        .alert("Couldn't Load", isPresented: Binding(
+            get: { actionError != nil },
+            set: { if !$0 { actionError = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            if let actionError {
+                Text(actionError)
             }
         }
         .task(id: account.sessionVersion) {
@@ -164,6 +190,7 @@ struct LibraryTabView: View {
                 await loadPlaylists()
             } else {
                 playlists = []
+                playlistsError = nil
             }
         }
     }
@@ -196,8 +223,14 @@ struct LibraryTabView: View {
 
     private func loadPlaylists() async {
         isLoading = true
-        if let fetched = try? await ytm.playlists() {
+        playlistsError = nil
+        do {
+            let fetched = try await ytm.playlists()
+            guard !Task.isCancelled else { return }
             playlists = fetched
+        } catch {
+            guard !Task.isCancelled else { return }
+            playlistsError = error.localizedDescription
         }
         isLoading = false
     }

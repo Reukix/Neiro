@@ -78,6 +78,8 @@ actor ChallengeSolver {
             try await task.value
             checkedAt = Date()
             failedAt = nil
+        } catch is CancellationError {
+            throw CancellationError()
         } catch {
             failedAt = Date()
             throw error

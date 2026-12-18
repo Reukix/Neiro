@@ -53,17 +53,27 @@ struct LandscapeCoverFlowView: View {
     @Environment(ThemeStore.self) private var theme
     @Environment(\.colorScheme) private var colorScheme
 
+    private enum DragAxisLock {
+        case horizontal
+        case vertical
+    }
+
     @State private var activeDeck: DeckKind = .home
     @State private var deckCache: [DeckKind: [Entry]] = [:]
+    @State private var deckErrors: [DeckKind: String] = [:]
+    @State private var loadedSessionVersion: Int = -1
+    @State private var reloadTick = 0
     @State private var isLoading = false
     @State private var selectedIndex: Int = 0
     @State private var dragProgress: Double = 0
+    @State private var dragAxisLock: DragAxisLock?
     @State private var lastHapticIndex: Int = 0
     @State private var resolvingPlayID: String?
     @State private var flippedEntryID: String?
     @State private var flippedTracksCache: [String: [Track]] = [:]
     @State private var loadingFlipID: String?
     @State private var presentedRoute: NavigationRoute?
+    @State private var sheetPath: [NavigationRoute] = []
 
     private var entries: [Entry] {
         if activeDeck == .queue {
@@ -149,12 +159,34 @@ struct LandscapeCoverFlowView: View {
                 selectedIndex = currentIdx
             }
         }
-        .task(id: "\(activeDeck.rawValue)|\(account.sessionVersion)") {
+        .onChange(of: account.sessionVersion) { _, newVersion in
+            loadedSessionVersion = newVersion
+            deckCache = [:]
+            deckErrors = [:]
+            flippedTracksCache = [:]
+            flippedEntryID = nil
+        }
+        .onChange(of: coordinator.pendingRoute, initial: true) { _, nextRoute in
+            guard let nextRoute else { return }
+            coordinator.pendingRoute = nil
+            if presentedRoute == nil {
+                sheetPath = []
+                presentedRoute = nextRoute
+            } else if sheetPath.last != nextRoute {
+                sheetPath.append(nextRoute)
+            }
+        }
+        .task(id: "\(activeDeck.rawValue)|\(account.sessionVersion)|\(reloadTick)") {
             await loadDeck(activeDeck)
         }
-        .sheet(item: $presentedRoute) { route in
-            NavigationStack {
+        .sheet(item: $presentedRoute, onDismiss: {
+            sheetPath = []
+        }) { route in
+            NavigationStack(path: $sheetPath) {
                 routeDestination(route)
+                    .navigationDestination(for: NavigationRoute.self) { nested in
+                        routeDestination(nested)
+                    }
                     .toolbar {
                         ToolbarItem(placement: .topBarTrailing) {
                             Button("Done") { presentedRoute = nil }
@@ -307,16 +339,27 @@ struct LandscapeCoverFlowView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
-        .gesture(
-            DragGesture(minimumDistance: 8)
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 10)
                 .onChanged { value in
+                    let tx = value.translation.width
+                    let ty = value.translation.height
+                    if dragAxisLock == nil {
+                        guard hypot(tx, ty) >= 10 else { return }
+                        if abs(tx) > abs(ty) * 1.15 {
+                            dragAxisLock = .horizontal
+                        } else {
+                            dragAxisLock = .vertical
+                        }
+                    }
+                    guard dragAxisLock == .horizontal else { return }
                     if flippedEntryID != nil {
                         withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
                             flippedEntryID = nil
                         }
                     }
                     let step = max(cardSize * 0.54, 96)
-                    dragProgress = -Double(value.translation.width / step)
+                    dragProgress = -Double(tx / step)
                     let nearest = focusedIndex
                     if nearest != lastHapticIndex {
                         lastHapticIndex = nearest
@@ -324,6 +367,9 @@ struct LandscapeCoverFlowView: View {
                     }
                 }
                 .onEnded { value in
+                    let lock = dragAxisLock
+                    dragAxisLock = nil
+                    guard lock == .horizontal else { return }
                     let step = max(cardSize * 0.54, 96)
                     let predicted = -Double(value.predictedEndTranslation.width / step)
                     // Cap single-fling jump to ±4 cards so fast swipes feel controlled and tactile.
@@ -353,6 +399,19 @@ struct LandscapeCoverFlowView: View {
                     .foregroundStyle(.secondary)
                 Button("Sign In") {
                     coordinator.showSignIn = true
+                }
+                .buttonStyle(.borderedProminent)
+            }
+        } else if let error = deckErrors[activeDeck] {
+            ContentUnavailableView {
+                Label("Couldn't Load", systemImage: "wifi.exclamationmark")
+            } description: {
+                Text(error)
+            } actions: {
+                Button("Retry") {
+                    deckErrors[activeDeck] = nil
+                    deckCache[activeDeck] = nil
+                    reloadTick += 1
                 }
                 .buttonStyle(.borderedProminent)
             }
@@ -596,28 +655,35 @@ struct LandscapeCoverFlowView: View {
         switch route {
         case .collection(let browseID, let title):
             CollectionDetailView(ytm: ytm, browseID: browseID, initialTitle: title) { next in
-                presentedRoute = next
+                sheetPath.append(next)
             }
         case .artist(let browseID, let name):
             ArtistDetailView(ytm: ytm, browseID: browseID, initialName: name) { next in
-                presentedRoute = next
+                sheetPath.append(next)
             }
         case .browse(let browseID, let params, let title):
             BrowseDetailView(ytm: ytm, browseID: browseID, params: params, initialTitle: title) { next in
-                presentedRoute = next
+                sheetPath.append(next)
             }
         case .likedSongs:
-            LikedSongsView(ytm: ytm) { presentedRoute = $0 }
+            LikedSongsView(ytm: ytm) { sheetPath.append($0) }
         case .history:
-            HistoryView(ytm: ytm) { presentedRoute = $0 }
+            HistoryView(ytm: ytm) { sheetPath.append($0) }
         case .downloads:
             DownloadsView()
         case .librarySection(let section, let title):
-            LibrarySectionView(ytm: ytm, section: section, title: title) { presentedRoute = $0 }
+            LibrarySectionView(ytm: ytm, section: section, title: title) { sheetPath.append($0) }
         }
     }
 
     private func loadDeck(_ deck: DeckKind) async {
+        if loadedSessionVersion != account.sessionVersion {
+            loadedSessionVersion = account.sessionVersion
+            deckCache = [:]
+            deckErrors = [:]
+            flippedTracksCache = [:]
+            flippedEntryID = nil
+        }
         guard deck != .queue else { return }
         if let existing = deckCache[deck], !existing.isEmpty {
             if selectedIndex >= existing.count { selectedIndex = 0 }
@@ -628,6 +694,7 @@ struct LandscapeCoverFlowView: View {
         }
 
         isLoading = true
+        deckErrors[deck] = nil
         defer { isLoading = false }
 
         var built: [Entry] = []
@@ -639,9 +706,10 @@ struct LandscapeCoverFlowView: View {
             }
         }
 
-        switch deck {
-        case .home:
-            if let page = try? await ytm.home(chip: nil) {
+        do {
+            switch deck {
+            case .home:
+                let page = try await ytm.home(chip: nil)
                 for shelf in page.shelves {
                     for item in shelf.items {
                         if let entry = Self.entry(from: item) {
@@ -649,9 +717,8 @@ struct LandscapeCoverFlowView: View {
                         }
                     }
                 }
-            }
-        case .explore:
-            if let page = try? await ytm.browse("FEmusic_explore") {
+            case .explore:
+                let page = try await ytm.browse("FEmusic_explore")
                 for shelf in page.shelves {
                     for item in shelf.items {
                         if let entry = Self.entry(from: item) {
@@ -659,29 +726,38 @@ struct LandscapeCoverFlowView: View {
                         }
                     }
                 }
-            }
-        case .library:
-            if let playlists = try? await ytm.playlists() {
-                for playlist in playlists {
-                    appendUnique(Entry(
-                        id: "pl_\(playlist.browseID)",
-                        title: playlist.title,
-                        subtitle: playlist.subtitle,
-                        artworkURL: playlist.thumbnails.last?.url ?? playlist.thumbnails.first?.url,
-                        badgeIcon: playlist.browseID == "VLLM" ? "heart.fill" : "music.note.list",
-                        payload: .collection(browseID: playlist.browseID, isAlbum: false)
-                    ))
-                }
-            }
-            if let albumsPage = try? await ytm.library(.albums, sort: nil) {
-                for item in albumsPage.items {
-                    if let entry = Self.entry(from: item) {
-                        appendUnique(entry)
+            case .library:
+                var firstError: Error?
+                do {
+                    let playlists = try await ytm.playlists()
+                    for playlist in playlists {
+                        appendUnique(Entry(
+                            id: "pl_\(playlist.browseID)",
+                            title: playlist.title,
+                            subtitle: playlist.subtitle,
+                            artworkURL: playlist.thumbnails.last?.url ?? playlist.thumbnails.first?.url,
+                            badgeIcon: playlist.browseID == "VLLM" ? "heart.fill" : "music.note.list",
+                            payload: .collection(browseID: playlist.browseID, isAlbum: false)
+                        ))
                     }
+                } catch {
+                    firstError = error
                 }
-            }
-        case .liked:
-            if let tracks = try? await ytm.likedSongs() {
+                do {
+                    let albumsPage = try await ytm.library(.albums, sort: nil)
+                    for item in albumsPage.items {
+                        if let entry = Self.entry(from: item) {
+                            appendUnique(entry)
+                        }
+                    }
+                } catch {
+                    if firstError == nil { firstError = error }
+                }
+                if built.isEmpty, let firstError {
+                    throw firstError
+                }
+            case .liked:
+                let tracks = try await ytm.likedSongs()
                 for track in tracks.prefix(60) {
                     appendUnique(Entry(
                         id: "tr_\(track.videoID)",
@@ -692,9 +768,8 @@ struct LandscapeCoverFlowView: View {
                         payload: .track(track)
                     ))
                 }
-            }
-        case .history:
-            if let sections = try? await ytm.history() {
+            case .history:
+                let sections = try await ytm.history()
                 for section in sections {
                     for item in section.items {
                         let track = item.track
@@ -710,16 +785,20 @@ struct LandscapeCoverFlowView: View {
                     }
                     if built.count >= 60 { break }
                 }
+            case .queue:
+                break
             }
-        case .queue:
-            break
-        }
 
-        guard !Task.isCancelled else { return }
-        deckCache[deck] = built
-        if activeDeck == deck {
-            selectedIndex = built.count > 2 ? min(2, built.count - 1) : 0
-            lastHapticIndex = selectedIndex
+            guard !Task.isCancelled else { return }
+            deckCache[deck] = built
+            deckErrors[deck] = nil
+            if activeDeck == deck {
+                selectedIndex = built.count > 2 ? min(2, built.count - 1) : 0
+                lastHapticIndex = selectedIndex
+            }
+        } catch {
+            guard !Task.isCancelled else { return }
+            deckErrors[deck] = error.localizedDescription
         }
     }
 

@@ -35,11 +35,11 @@ extension View {
     /// Drags `songs()`: the song under the pointer first, then any others chosen with it. `from` is the playlist
     /// they're in, if it's the account's own; `moves`, that they can move in it; `queued`, the Up Next row it is.
     func songDrag(from playlist: String? = nil, moves: Bool = false, queued: QueueItem.ID? = nil,
-                  _ songs: @escaping () -> [Track]) -> some View {
+                  preview: [Track]? = nil, _ songs: @escaping () -> [Track]) -> some View {
         onDrag {
             SongDrag.provider(songs(), from: playlist, moves: moves, queued: queued)
         } preview: {
-            let going = songs()
+            let going = preview ?? (SongDrag.carried.isEmpty ? songs() : SongDrag.carried)
             if let first = going.first { SongDragPreview(track: first, count: going.count) }
         }
     }

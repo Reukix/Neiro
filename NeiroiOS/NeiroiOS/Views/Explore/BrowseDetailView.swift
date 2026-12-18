@@ -17,6 +17,8 @@ struct BrowseDetailView: View {
     @State private var countries: [ChartCountry] = []
     @State private var isLoading = true
     @State private var errorMessage: String?
+    @State private var regionError: String?
+    @State private var regionTask: Task<Void, Never>?
 
     private var isCharts: Bool {
         browseID == "FEmusic_charts"
@@ -96,8 +98,15 @@ struct BrowseDetailView: View {
                         ForEach(availableCountries) { country in
                             Button {
                                 guard selectedCountry != country.code else { return }
+                                let previousCountry = selectedCountry
                                 selectedCountry = country.code
-                                Task { await load() }
+                                regionTask?.cancel()
+                                regionTask = Task {
+                                    let ok = await load(showAlertOnFailure: true)
+                                    if !ok && !Task.isCancelled {
+                                        selectedCountry = previousCountry
+                                    }
+                                }
                             } label: {
                                 if (selectedCountry ?? "ZZ") == country.code {
                                     Label(country.name, systemImage: "checkmark")
@@ -119,28 +128,58 @@ struct BrowseDetailView: View {
                 }
             }
         }
-        .task {
-            await load()
+        .task(id: "\(browseID)|\(params ?? "")") {
+            regionTask?.cancel()
+            regionTask = nil
+            page = nil
+            countries = []
+            selectedCountry = isCharts ? "ZZ" : nil
+            errorMessage = nil
+            _ = await load()
+        }
+        .onDisappear {
+            regionTask?.cancel()
+        }
+        .alert("Couldn't Load Page", isPresented: Binding(
+            get: { regionError != nil },
+            set: { if !$0 { regionError = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            if let regionError {
+                Text(regionError)
+            }
         }
     }
 
-    private func load() async {
+    @discardableResult
+    private func load(showAlertOnFailure: Bool = false) async -> Bool {
+        let targetCountry = isCharts ? (selectedCountry ?? "ZZ") : nil
         isLoading = true
         errorMessage = nil
         do {
             let fetched = try await ytm.browse(
                 browseID,
                 params: isCharts ? nil : params,
-                country: isCharts ? (selectedCountry ?? "ZZ") : nil
+                country: targetCountry
             )
+            guard !Task.isCancelled else { return false }
             page = fetched
             if !fetched.countries.isEmpty {
                 countries = fetched.countries
             }
+            isLoading = false
+            return true
         } catch {
-            errorMessage = error.localizedDescription
+            guard !Task.isCancelled else { return false }
+            if showAlertOnFailure && page != nil {
+                regionError = error.localizedDescription
+            } else {
+                errorMessage = error.localizedDescription
+            }
+            isLoading = false
+            return false
         }
-        isLoading = false
     }
 
     private static var fallbackChartCountries: [ChartCountry] {

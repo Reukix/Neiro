@@ -71,28 +71,37 @@ struct HomeView: View {
     }
 
     private func load() async {
+        let requestedChip = chip
         error = nil
         shelves = []
+        continuation = nil
         do {
-            let page = try await ytm.home(chip: chip)
-            if chip == nil { chips = page.chips }
+            let page = try await ytm.home(chip: requestedChip)
+            guard !Task.isCancelled, chip == requestedChip else { return }
+            if requestedChip == nil { chips = page.chips }
             // Lay out the incoming shelves without animating the nested grids' placement.
             shelves = page.shelves
             continuation = page.continuation
+        } catch is CancellationError {
         } catch {
+            guard chip == requestedChip else { return }
             self.error = error.localizedDescription
         }
     }
 
     private func loadMore() async {
+        let requestedChip = chip
         guard let token = continuation else { return }
         continuation = nil
         do {
             let page = try await ytm.home(continuation: token)
+            guard !Task.isCancelled, chip == requestedChip else { return }
             shelves += page.shelves
             continuation = page.continuation
+        } catch is CancellationError {
+            if chip == requestedChip && continuation == nil { continuation = token }
         } catch {
-            continuation = token   // tried again when the last shelf next appears
+            if chip == requestedChip { continuation = token }   // tried again when the last shelf next appears
         }
     }
 }

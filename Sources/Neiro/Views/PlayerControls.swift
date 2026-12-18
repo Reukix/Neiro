@@ -22,7 +22,13 @@ struct TransportButtons: View {
         }
         Button("Next", systemImage: "forward.fill", action: player.next)
         if !compact {
-            Toggle("Repeat", systemImage: "repeat", isOn: $player.repeatAll)
+            Button(player.repeatMode.label, systemImage: player.repeatMode.symbol) {
+                player.repeatMode = player.repeatMode.next
+            }
+            .foregroundStyle(player.repeatMode.isActive ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+            .contentTransition(.symbolEffect(.replace))
+            .help(player.repeatMode.label)
+            .accessibilityAddTraits(player.repeatMode.isActive ? .isSelected : [])
         }
     }
 
@@ -157,7 +163,15 @@ struct PlayerExtras: View {
         Menu {
             Group {
                 Toggle("Shuffle", systemImage: "shuffle", isOn: $player.isShuffled)
-                Toggle("Repeat", systemImage: "repeat", isOn: $player.repeatAll)
+                Menu("Repeat", systemImage: player.repeatMode.symbol) {
+                    Picker("Repeat", selection: $player.repeatMode) {
+                        Text("Off").tag(RepeatMode.off)
+                        Text("All").tag(RepeatMode.all)
+                        Text("One").tag(RepeatMode.one)
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+                }
                 Divider()
                 LyricsButton()
                 MiniPlayerButton()
@@ -166,7 +180,7 @@ struct PlayerExtras: View {
             .toggleStyle(.automatic)
         } label: {
             Label("More", systemImage: "ellipsis")
-                .foregroundStyle(player.isShuffled || player.repeatAll
+                .foregroundStyle(player.isShuffled || player.repeatMode.isActive
                                  ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
         }
         .menuStyle(.button)

@@ -17,7 +17,7 @@ struct LyricsPanel: View {
     var body: some View {
         let videoID = player.current?.videoID
         let offset = extras.lyricsOffset(for: videoID)
-        let loadKey = "\(videoID ?? "")|\(source.rawValue)|\(showsTranslation || menuBarPrefersTranslation)"
+        let loadKey = "\(videoID ?? "")|\(source.rawValue)|\(showsTranslation || menuBarPrefersTranslation)|\(extras.cacheGeneration)"
         let scale: CGFloat = compact ? 16.0 / 24 : 1
         let inset: CGFloat = compact ? 8 : 24
         Group {

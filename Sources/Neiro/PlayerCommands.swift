@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import WebKit
 
 /// The Controls menu, and View › Show Sidebar.
 extension FocusedValues {
@@ -23,7 +24,15 @@ struct PlayerCommands: Commands {
             Button("Previous", action: player.previous).keyboardShortcut(.leftArrow)
             Divider()
             Toggle("Shuffle", isOn: $player.isShuffled)
-            Toggle("Repeat", isOn: $player.repeatAll)
+            Menu("Repeat") {
+                Picker("Repeat", selection: $player.repeatMode) {
+                    Text("Off").tag(RepeatMode.off)
+                    Text("All").tag(RepeatMode.all)
+                    Text("One").tag(RepeatMode.one)
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+            }
             Divider()
             Button(nowPlaying?.wrappedValue == true ? "Close Now Playing" : "Now Playing") {
                 nowPlaying?.wrappedValue.toggle()
@@ -64,11 +73,25 @@ enum SpaceToPlay {
     static func install(_ player: Player) {
         guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
+            let responder = event.window?.firstResponder
+            let typingInText = responder is NSText || (responder as? NSView)?.isDescendant(ofWebView: true) == true
             guard event.keyCode == 49,   // space
-                  event.modifierFlags.isDisjoint(with: .deviceIndependentFlagsMask),
-                  !(event.window?.firstResponder is NSText) else { return event }
+                  modifiers.isEmpty,
+                  !typingInText else { return event }
             player.togglePlay()
             return nil
         }
+    }
+}
+
+private extension NSView {
+    func isDescendant(ofWebView _: Bool) -> Bool {
+        var current: NSView? = self
+        while let view = current {
+            if view is WKWebView { return true }
+            current = view.superview
+        }
+        return false
     }
 }

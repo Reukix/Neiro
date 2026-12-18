@@ -129,6 +129,7 @@ struct NeiroApp: App {
                 .environment(downloads)   // SongMenu's, in its Up Next and Track Info
                 .environment(extras)
                 .tint(accent.tint)
+                .onChange(of: appearance, initial: true) { NSApp.appearance = appearance.nsAppearance }
                 .onAppear(perform: wireUp)
                 .onChange(of: account.recentlyPlayedScope, initial: true, scopeRecentlyPlayed)
                 .task { await load() }

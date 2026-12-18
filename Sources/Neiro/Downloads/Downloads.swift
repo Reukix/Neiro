@@ -27,6 +27,7 @@ final class Downloads {
 
     @ObservationIgnored private var queue: [String] = []
     @ObservationIgnored private var running: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored private var runningTokens: [String: UUID] = [:]
     @ObservationIgnored private var loaded = false
     @ObservationIgnored private var refreshed = false
 
@@ -121,28 +122,35 @@ final class Downloads {
                 lyricsPreference: lyricsPref
             )
             let began = Date.now
+            let token = UUID()
+            runningTokens[id] = token
             running[id] = Task {
                 do {
                     let done = try await job.run(client: ytm) { share in
-                        Task { @MainActor in self.advance(id, to: share) }
+                        Task { @MainActor in self.advance(id, token: token, to: share) }
                     }
                     let took = Date.now.timeIntervalSince(began)
                     devLog(String(format: "downloaded %@ in %.1fs, ", loggedSong(song.title, id), took)
                            + (done.size ?? 0).formatted(.byteCount(style: .file)))
-                    self.finished(done)
+                    self.finished(done, token: token)
                 } catch {
-                    self.failed(id, error)
+                    self.failed(id, token: token, error)
                 }
             }
         }
     }
 
-    private func advance(_ id: String, to share: Double) {
-        guard let old = progress[id] else { return }   // done, failed or removed meanwhile
+    private func advance(_ id: String, token: UUID, to share: Double) {
+        guard runningTokens[id] == token, let old = progress[id] else { return }   // done, failed or replaced meanwhile
         progress[id] = max(old, share)
     }
 
-    private func finished(_ song: DownloadedSong) {
+    private func finished(_ song: DownloadedSong, token: UUID) {
+        guard runningTokens[song.videoID] == token else {
+            if let file = song.file { Self.trash([file]) }
+            return
+        }
+        runningTokens[song.videoID] = nil
         running[song.videoID] = nil
         progress[song.videoID] = nil
         if index.songs[song.videoID] != nil {
@@ -153,7 +161,9 @@ final class Downloads {
         pump()
     }
 
-    private func failed(_ id: String, _ error: any Error) {
+    private func failed(_ id: String, token: UUID, _ error: any Error) {
+        guard runningTokens[id] == token else { return }
+        runningTokens[id] = nil
         running[id] = nil
         progress[id] = nil
         defer { pump() }
@@ -181,6 +191,7 @@ final class Downloads {
     func removeAll() {
         for task in running.values { task.cancel() }
         running = [:]
+        runningTokens = [:]
         queue = []
         progress = [:]
         Self.trash(index.songs.values.compactMap(\.file))
@@ -190,6 +201,7 @@ final class Downloads {
     private func discard(_ ids: [String]) {
         var index = self.index, files: [URL] = []
         for id in ids {
+            runningTokens[id] = nil
             running.removeValue(forKey: id)?.cancel()
             queue.removeAll { $0 == id }
             progress[id] = nil

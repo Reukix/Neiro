@@ -22,9 +22,10 @@ struct QueueRowDrop: DropDelegate {
     func dropExited(info: DropInfo) { gap = nil }
 
     func performDrop(info: DropInfo) -> Bool {
-        defer { gap = nil }
-        guard let item = SongDrag.queued, let gap else { return false }
-        drop(item, gap)
+        let target = gap ?? PlaylistRowDrop.gap(atY: info.location.y, rowHeight: rowHeight, rows: rows)
+        gap = nil
+        guard let item = SongDrag.queued else { return false }
+        drop(item, target)
         return true
     }
 }

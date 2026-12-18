@@ -109,7 +109,8 @@ final class EQDSPState: Sendable {
                     Self.filterInterleaved(
                         samples: samples,
                         frameCount: frameCount,
-                        channels: min(channels, storage.filters.count),
+                        stride: channels,
+                        filteredChannels: min(channels, storage.filters.count),
                         coeffs: storage.coeffs,
                         states: &storage.filters
                     )
@@ -129,9 +130,16 @@ final class EQDSPState: Sendable {
             for b in 0..<5 {
                 let c = coeffs[b]
                 let y = c.b0 * x + state[b].z1
-                state[b].z1 = c.b1 * x - c.a1 * y + state[b].z2
-                state[b].z2 = c.b2 * x - c.a2 * y
-                x = y
+                let nextZ1 = c.b1 * x - c.a1 * y + state[b].z2
+                let nextZ2 = c.b2 * x - c.a2 * y
+                if y.isFinite && nextZ1.isFinite && nextZ2.isFinite {
+                    state[b].z1 = nextZ1
+                    state[b].z2 = nextZ2
+                    x = y
+                } else {
+                    state[b].z1 = 0
+                    state[b].z2 = 0
+                }
             }
             samples[i] = max(-1.0, min(1.0, x))
         }
@@ -140,20 +148,28 @@ final class EQDSPState: Sendable {
     private static func filterInterleaved(
         samples: UnsafeMutablePointer<Float>,
         frameCount: Int,
-        channels: Int,
+        stride: Int,
+        filteredChannels: Int,
         coeffs: [Coefficients],
         states: inout [[ChannelFilter]]
     ) {
         for f in 0..<frameCount {
-            let base = f * channels
-            for ch in 0..<channels {
+            let base = f * stride
+            for ch in 0..<filteredChannels {
                 var x = samples[base + ch]
                 for b in 0..<5 {
                     let c = coeffs[b]
                     let y = c.b0 * x + states[ch][b].z1
-                    states[ch][b].z1 = c.b1 * x - c.a1 * y + states[ch][b].z2
-                    states[ch][b].z2 = c.b2 * x - c.a2 * y
-                    x = y
+                    let nextZ1 = c.b1 * x - c.a1 * y + states[ch][b].z2
+                    let nextZ2 = c.b2 * x - c.a2 * y
+                    if y.isFinite && nextZ1.isFinite && nextZ2.isFinite {
+                        states[ch][b].z1 = nextZ1
+                        states[ch][b].z2 = nextZ2
+                        x = y
+                    } else {
+                        states[ch][b].z1 = 0
+                        states[ch][b].z2 = 0
+                    }
                 }
                 samples[base + ch] = max(-1.0, min(1.0, x))
             }
@@ -166,7 +182,8 @@ final class EQDSPState: Sendable {
         let freqs = EQPreset.frequencies
         for b in 0..<5 {
             let db = storage.gainsDB[b]
-            if abs(db) < 0.05 {
+            // Bypass near-flat gains or any band at/above Nyquist margin (prevents unstable poles on 22–24 kHz streams).
+            if abs(db) < 0.05 || freqs[b] >= fs * 0.45 {
                 storage.coeffs[b] = Coefficients()
                 continue
             }

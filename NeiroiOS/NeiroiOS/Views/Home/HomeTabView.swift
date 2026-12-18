@@ -31,6 +31,7 @@ struct HomeTabView: View {
     @State private var feedCache: [String: CachedFeed] = [:]
     @State private var isLoading = false
     @State private var isLoadingMore = false
+    @State private var loadMoreFailed = false
     @State private var errorMessage: String?
     @State private var loadTask: Task<Void, Never>?
     @State private var loadMoreTask: Task<Void, Never>?
@@ -63,11 +64,19 @@ struct HomeTabView: View {
                         ShelfSectionView(shelf: shelf, onNavigate: onNavigate)
                     }
 
-                    if continuation != nil {
+                    if let token = continuation {
                         HStack {
                             Spacer()
-                            ProgressView()
-                                .task(id: continuation) { await loadMore() }
+                            if loadMoreFailed {
+                                Button("Retry") {
+                                    loadMoreFailed = false
+                                    Task { await loadMore() }
+                                }
+                                .buttonStyle(.bordered)
+                            } else {
+                                ProgressView()
+                                    .task(id: token) { await loadMore() }
+                            }
                             Spacer()
                         }
                         .padding(.vertical, 12)
@@ -180,6 +189,7 @@ struct HomeTabView: View {
         loadTask?.cancel()
         loadMoreTask?.cancel()
         isLoadingMore = false
+        loadMoreFailed = false
         selectedChip = next
         errorMessage = nil
 
@@ -218,6 +228,7 @@ struct HomeTabView: View {
         }
 
         isLoading = true
+        loadMoreFailed = false
         errorMessage = nil
         do {
             let page = try await ytm.home(chip: chip)
@@ -245,12 +256,19 @@ struct HomeTabView: View {
         isLoadingMore = true
         let task = Task {
             defer { isLoadingMore = false }
-            guard let more = try? await ytm.home(continuation: token),
-                  !Task.isCancelled,
-                  selectedChip?.params == activeChip?.params else { return }
-            shelves.append(contentsOf: more.shelves)
-            continuation = more.continuation
-            feedCache[key] = CachedFeed(shelves: shelves, continuation: continuation, fetchedAt: .now)
+            do {
+                let more = try await ytm.home(continuation: token)
+                guard !Task.isCancelled,
+                      selectedChip?.params == activeChip?.params else { return }
+                shelves.append(contentsOf: more.shelves)
+                continuation = more.continuation
+                loadMoreFailed = false
+                feedCache[key] = CachedFeed(shelves: shelves, continuation: continuation, fetchedAt: .now)
+            } catch {
+                guard !Task.isCancelled,
+                      selectedChip?.params == activeChip?.params else { return }
+                loadMoreFailed = true
+            }
         }
         loadMoreTask = task
         await task.value

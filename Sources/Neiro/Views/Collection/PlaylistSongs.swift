@@ -27,10 +27,10 @@ final class PlaylistSongs {
     var canShape: Bool { playlist != nil }
 
     /// The playlist on YouTube Music, to copy or share.
-    var link: URL? { playlist?.link }
+    var link: URL? { (playlist ?? card)?.link }
 
     var title: String {
-        account?.playlists.first { $0.browseID == playlist?.browseID }?.title ?? pageTitle
+        account?.playlists.first { $0.browseID == (playlist ?? card)?.browseID }?.title ?? pageTitle
     }
 
     /// Rows move only in Manual ordering: in any other, YouTube Music puts them in its order.
@@ -41,14 +41,14 @@ final class PlaylistSongs {
     var sort: PlaylistSort? {
         get { chosenSort }
         set {
-            guard let newValue, newValue != chosenSort, let playlist else { return }
+            guard let newValue, newValue != chosenSort, let target = playlist ?? card else { return }
             chosenSort = newValue
             Task {
                 do {
                     try await ytm.sortPlaylist(newValue)
-                    devLog("sorted \(playlist.browseID): \(newValue.title)")
+                    devLog("sorted \(target.browseID): \(newValue.title)")
                 } catch {
-                    account?.fail("sort \(playlist.browseID)", error)
+                    account?.fail("sort \(target.browseID)", error)
                 }
                 reloads += 1
             }
@@ -82,23 +82,23 @@ final class PlaylistSongs {
     }
 
     private func rename(to title: String) {
-        guard let playlist, let account, title != self.title else { return }
+        guard let target = playlist ?? card, let account, title != self.title else { return }
         let before = pageTitle
         pageTitle = title
         Task {
-            if await !account.renamePlaylist(playlist.browseID, to: title) { pageTitle = before }
+            if await !account.renamePlaylist(target.browseID, to: title) { pageTitle = before }
         }
     }
 
     /// Sends the change; then the page loads again, its header as YouTube Music has it.
     private func edit(description: String? = nil, privacy: PlaylistPrivacy? = nil) {
-        guard let playlist else { return }
+        guard let target = playlist ?? card else { return }
         Task {
             do {
-                try await ytm.editPlaylist(playlist.browseID, description: description, privacy: privacy)
-                devLog("edited \(playlist.browseID)")
+                try await ytm.editPlaylist(target.browseID, description: description, privacy: privacy)
+                devLog("edited \(target.browseID)")
             } catch {
-                account?.fail("edit \(playlist.browseID)", error)
+                account?.fail("edit \(target.browseID)", error)
             }
             reloads += 1
         }
@@ -229,7 +229,6 @@ final class PlaylistSongs {
     private func putBack(_ songs: [Track], into order: [Track]) {
         guard let playlist else { return }
         account?.saver.put(songs.map(QueueItem.init), backInto: playlist)
-        account?.saver.undoManager?.registerUndo(withTarget: self) { $0.remove(songs) }
         Task {
             do {
                 let entries = try await ytm.addPlaylistEntries(playlist.browseID, videoIDs: songs.map(\.videoID))
@@ -240,13 +239,16 @@ final class PlaylistSongs {
                     song.setVideoID = song.setVideoID.map { renamed[$0] ?? $0 }
                     return song
                 }
-                let added = tracks + songs.enumerated().map { n, song in
+                let updatedSongs = songs.enumerated().map { n, song in
                     var song = song
                     song.setVideoID = entries[n]
                     return song
                 }
+                let added = tracks + updatedSongs
                 let moves = YTMClient.moves(from: added.compactMap(\.setVideoID), to: restored.compactMap(\.setVideoID))
                 tracks = restored
+                // Register Redo with the newly assigned setVideoIDs so ⇧⌘Z removes the restored entries.
+                account?.saver.undoManager?.registerUndo(withTarget: self) { $0.remove(updatedSongs) }
                 try await ytm.movePlaylistEntries(playlist.browseID, moves)
             } catch {
                 refused("put back in \(playlist.browseID)", error)

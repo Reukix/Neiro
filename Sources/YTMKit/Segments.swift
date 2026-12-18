@@ -98,6 +98,7 @@ extension YTMClient {
             // reference_type 1 points at another sidx; YouTube's files don't nest them.
             guard let reference = uint(at, 4), let duration = uint(at + 4, 4), reference >> 31 == 0 else { return nil }
             let size = Int64(reference & 0x7fff_ffff)
+            guard size > 0 else { return nil }
             segments.append(Segment(offset: offset, size: size, duration: Double(duration) / Double(timescale)))
             offset += size
             at += 12

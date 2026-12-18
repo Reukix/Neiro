@@ -28,11 +28,9 @@ struct QueueSheetView: View {
                         .foregroundStyle(.white.opacity(0.6))
                         .listRowBackground(Color.clear)
                 } else {
-                    ForEach(Array(upcoming.enumerated()), id: \.element.id) { offset, item in
+                    ForEach(upcoming) { item in
                         Button {
-                            if let base = player.currentIndex {
-                                player.jump(to: base + 1 + offset)
-                            }
+                            player.jump(to: item)
                         } label: {
                             HStack(spacing: 12) {
                                 ArtworkView(url: item.smallArtworkURL ?? item.artworkURL, cornerRadius: 6)
@@ -49,6 +47,7 @@ struct QueueSheetView: View {
                                 }
                                 Spacer()
                             }
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .listRowBackground(Color.clear)
@@ -78,33 +77,40 @@ struct QueueSheetView: View {
             if !lyrics.relatedTracks.isEmpty {
                 Section {
                     ForEach(lyrics.relatedTracks) { track in
-                        Button {
-                            player.play(track)
-                        } label: {
-                            HStack(spacing: 12) {
-                                ArtworkView(url: track.thumbnails.first?.url, cornerRadius: 6)
-                                    .frame(width: 44, height: 44)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(track.title)
-                                        .font(.subheadline.weight(.medium))
-                                        .foregroundStyle(.white)
-                                        .lineLimit(1)
-                                    Text(track.artists.map(\.name).joined(separator: ", "))
-                                        .font(.caption)
-                                        .foregroundStyle(.white.opacity(0.68))
-                                        .lineLimit(1)
+                        HStack(spacing: 12) {
+                            Button {
+                                player.play(track)
+                            } label: {
+                                HStack(spacing: 12) {
+                                    ArtworkView(url: track.thumbnails.first?.url, cornerRadius: 6)
+                                        .frame(width: 44, height: 44)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(track.title)
+                                            .font(.subheadline.weight(.medium))
+                                            .foregroundStyle(.white)
+                                            .lineLimit(1)
+                                        Text(track.artists.map(\.name).joined(separator: ", "))
+                                            .font(.caption)
+                                            .foregroundStyle(.white.opacity(0.68))
+                                            .lineLimit(1)
+                                    }
+                                    Spacer()
                                 }
-                                Spacer()
-                                Button {
-                                    player.addToQueue(track)
-                                } label: {
-                                    Image(systemName: "plus.circle")
-                                        .foregroundStyle(.white.opacity(0.75))
-                                }
-                                .buttonStyle(.plain)
+                                .contentShape(Rectangle())
                             }
+                            .buttonStyle(.plain)
+
+                            Button {
+                                player.addToQueue(track)
+                            } label: {
+                                Image(systemName: "plus.circle")
+                                    .foregroundStyle(.white.opacity(0.75))
+                                    .frame(width: 34, height: 34)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Add to Queue")
                         }
-                        .buttonStyle(.plain)
                         .listRowBackground(Color.clear)
                     }
                 } header: {

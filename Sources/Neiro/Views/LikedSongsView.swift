@@ -134,13 +134,16 @@ struct CollectionHeader: View {
                         Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") {
                             player.playNext(tracks.map(QueueItem.init))
                         }
+                        .disabled(tracks.isEmpty)
                         Button("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") {
                             player.addToQueue(tracks.map(QueueItem.init))
                         }
+                        .disabled(tracks.isEmpty)
                         if let download {
                             let downloaded = downloads.contains(item: download.id)
                             Button(downloaded ? "Remove Download" : "Download",
                                    systemImage: downloaded ? "trash" : "arrow.down.circle", action: toggleDownload)
+                                .disabled(!downloaded && tracks.isEmpty)
                         }
                         if let own, let link = own.link {
                             Divider()
@@ -160,7 +163,7 @@ struct CollectionHeader: View {
                     .buttonBorderShape(.circle)
                     .menuIndicator(.hidden)
                     .labelStyle(.iconOnly)
-                    .confirmsDeletion(of: own?.playlist, isPresented: $confirmingDelete) { _ in
+                    .confirmsDeletion(of: own?.playlist ?? own?.card, isPresented: $confirmingDelete) { _ in
                         page?.wrappedValue = .home
                     }
                     if let own, !own.sorts.isEmpty {
@@ -178,7 +181,6 @@ struct CollectionHeader: View {
                 .buttonBorderShape(.capsule)
                 .controlSize(.large)
                 .fontWeight(.semibold)
-                .disabled(tracks.isEmpty)
                 .padding(.top, 10)
             }
             .lineLimit(1)

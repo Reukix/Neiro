@@ -28,11 +28,15 @@ struct MenuBarTransport: View {
                     .font(.system(size: 15))
                     .buttonStyle(GlyphButtonStyle(size: 32))
                 Spacer(minLength: 0)
-                Button("Repeat", systemImage: "repeat") { player.repeatAll.toggle() }
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(player.repeatAll ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-                    .buttonStyle(GlyphButtonStyle(size: 28))
-                    .accessibilityAddTraits(player.repeatAll ? .isSelected : [])
+                Button(player.repeatMode.label, systemImage: player.repeatMode.symbol) {
+                    player.repeatMode = player.repeatMode.next
+                }
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(player.repeatMode.isActive ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                .contentTransition(.symbolEffect(.replace))
+                .buttonStyle(GlyphButtonStyle(size: 28))
+                .help(player.repeatMode.label)
+                .accessibilityAddTraits(player.repeatMode.isActive ? .isSelected : [])
             }
             .labelStyle(.iconOnly)
             .disabled(player.current == nil)

@@ -41,11 +41,17 @@ struct NowPlayingSheet: View {
     @Environment(ThemeStore.self) private var theme
     @Environment(\.dismiss) private var dismiss
 
+    private struct LyricSharePayload: Identifiable {
+        let id = UUID()
+        let song: QueueItem
+        let lyrics: Lyrics
+    }
+
     @State private var mode: PanelMode = .artwork
     @State private var rightPaneTab: RightPaneTab = .lyrics
     @State private var playlistPickerTrack: Track?
-    @State private var showComments = false
-    @State private var showLyricShare = false
+    @State private var commentSheetSong: QueueItem?
+    @State private var lyricSharePayload: LyricSharePayload?
     @State private var showEqualizer = false
     @State private var isScrubbing = false
     @State private var lastViewportHeight: CGFloat = 844
@@ -155,21 +161,17 @@ struct NowPlayingSheet: View {
                 .environment(theme)
                 .tint(theme.accent)
         }
-        .sheet(isPresented: $showComments) {
-            if let song = player.current {
-                CommentsSheet(song: song, ytm: player.ytm)
-                    .environment(player)
-                    .environment(account)
-                    .environment(theme)
-                    .tint(theme.accent)
-            }
+        .sheet(item: $commentSheetSong) { song in
+            CommentsSheet(song: song, ytm: player.ytm)
+                .environment(player)
+                .environment(account)
+                .environment(theme)
+                .tint(theme.accent)
         }
-        .sheet(isPresented: $showLyricShare) {
-            if let song = player.current, let loaded = lyrics.lyrics {
-                LyricShareSheet(song: song, lyrics: loaded)
-                    .environment(theme)
-                    .tint(theme.accent)
-            }
+        .sheet(item: $lyricSharePayload) { payload in
+            LyricShareSheet(song: payload.song, lyrics: payload.lyrics)
+                .environment(theme)
+                .tint(theme.accent)
         }
         .sheet(isPresented: $showEqualizer) {
             EqualizerSheet()
@@ -204,7 +206,7 @@ struct NowPlayingSheet: View {
         }
 
         if mode == .artwork {
-            controlsBlock(song: song, compact: isShort)
+            controlsBlock(song: song, compact: isShort, enableArtworkGestures: true)
         } else {
             compactControlsBlock
         }
@@ -629,7 +631,8 @@ struct NowPlayingSheet: View {
     private func controlsBlock(
         song: QueueItem,
         compact: Bool = false,
-        horizontalPadding: CGFloat = 24
+        horizontalPadding: CGFloat = 24,
+        enableArtworkGestures: Bool = false
     ) -> some View {
         let tight = compact
         let playSize: CGFloat = tight ? 58 : 68
@@ -707,7 +710,7 @@ struct NowPlayingSheet: View {
             .padding(.bottom, tight ? 2 : 6)
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
-            .simultaneousGesture(artworkVerticalGesture)
+            .simultaneousGesture(artworkVerticalGesture, isEnabled: enableArtworkGestures)
         }
     }
 
@@ -901,7 +904,7 @@ struct NowPlayingSheet: View {
     private var dismissOnlyVerticalGesture: some Gesture {
         DragGesture(minimumDistance: 10, coordinateSpace: .global)
             .onChanged { value in
-                guard !isDismissing else { return }
+                guard !isScrubbing, !isDismissing else { return }
                 let tx = value.translation.width
                 let ty = value.translation.height
 
@@ -999,14 +1002,14 @@ struct NowPlayingSheet: View {
     private var moreActionsMenu: some View {
         if let song = player.current {
             Button {
-                showComments = true
+                commentSheetSong = song
             } label: {
                 Label("Comments", systemImage: "bubble.left.and.bubble.right")
             }
 
-            if lyrics.lyrics != nil {
+            if let loaded = lyrics.lyrics {
                 Button {
-                    showLyricShare = true
+                    lyricSharePayload = LyricSharePayload(song: song, lyrics: loaded)
                 } label: {
                     Label("Share Lyrics Card", systemImage: "text.quote")
                 }
@@ -1141,6 +1144,9 @@ private struct PlaybackScrubberRow: View {
                 ),
                 in: 0...maxDur,
                 onEditingChanged: { editing in
+                    if editing {
+                        scrubValue = min(player.position, maxDur)
+                    }
                     isScrubbing = editing
                     if !editing {
                         player.seek(to: scrubValue)

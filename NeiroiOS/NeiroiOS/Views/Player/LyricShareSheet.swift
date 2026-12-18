@@ -32,8 +32,8 @@ struct LyricShareSheet: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                // Live poster preview
-                LyricPosterCard(
+                // Live poster preview (capped vertically so selecting 5–6 bilingual lines never crushes the list)
+                let posterPreview = LyricPosterCard(
                     song: song,
                     lines: orderedSelectedLines,
                     includeTranslation: includeTranslation,
@@ -43,6 +43,14 @@ struct LyricShareSheet: View {
                 .frame(maxWidth: 320)
                 .padding(.horizontal, 20)
                 .padding(.vertical, 12)
+
+                ViewThatFits(in: .vertical) {
+                    posterPreview
+                    ScrollView(.vertical, showsIndicators: true) {
+                        posterPreview
+                    }
+                }
+                .frame(maxHeight: 300)
 
                 Divider()
 

@@ -1,6 +1,7 @@
 import AVFoundation
 import Foundation
 import Observation
+import UIKit
 import YTMKit
 
 /// Dual-deck `AVPlayer` audio engine for iOS with smooth crossfade, Opus/AAC streaming, loudness
@@ -46,10 +47,36 @@ final class PlayerEngine {
     private(set) var errorMessage: String?
     private(set) var activeQualityBadge: String?
 
-    var shuffleEnabled = false
-    var repeatMode: RepeatMode = .off
+    var shuffleEnabled = false {
+        didSet {
+            if shuffleEnabled != oldValue {
+                reshuffleQueue()
+            }
+        }
+    }
+    var repeatMode: RepeatMode = .off {
+        didSet {
+            guard repeatMode != oldValue else { return }
+            if repeatMode == .off {
+                topUpRadioIfNeeded()
+            }
+            if preloadedNext?.videoID != upNext?.videoID {
+                preloadedNext = nil
+            }
+            schedulePreloadNext()
+        }
+    }
     var autoplayEnabled: Bool {
-        didSet { UserDefaults.standard.set(autoplayEnabled, forKey: Self.autoplayStorageKey) }
+        didSet {
+            UserDefaults.standard.set(autoplayEnabled, forKey: Self.autoplayStorageKey)
+            guard autoplayEnabled != oldValue else { return }
+            if autoplayEnabled {
+                topUpRadioIfNeeded()
+            } else {
+                radioTask?.cancel()
+                radioTask = nil
+            }
+        }
     }
     var crossfadeSeconds: Double {
         didSet {
@@ -71,18 +98,22 @@ final class PlayerEngine {
         didSet {
             guard oldValue != eqPreset else { return }
             UserDefaults.standard.set(eqPreset.rawValue, forKey: Self.eqPresetStorageKey)
+            guard !isUpdatingEQ else { return }
+            let wasActive = oldValue != .flat && eqGains.contains { abs($0) > 0.05 }
+            isUpdatingEQ = true
             if eqPreset != .custom {
                 eqGains = eqPreset.defaultGains
             } else {
-                eqDSP.setGains(eqGains)
+                updateDeckEQGains(eqGains)
             }
-            handleEQModeTransition(wasActive: oldValue != .flat, isActive: eqPreset != .flat)
+            isUpdatingEQ = false
+            handleEQModeTransition(wasActive: wasActive, isActive: isEQActive)
         }
     }
     var eqGains: [Double] {
         didSet {
             guard eqGains.count == 5 else { return }
-            eqDSP.setGains(eqGains)
+            updateDeckEQGains(eqGains)
             if eqPreset == .custom {
                 UserDefaults.standard.set(eqGains, forKey: Self.eqGainsStorageKey)
             }
@@ -97,11 +128,13 @@ final class PlayerEngine {
             UserDefaults.standard.set(audioQuality.rawValue, forKey: Self.qualityStorageKey)
             preloadedNext = nil
             if let song = current, decks[activeDeck].currentItem != nil {
-                let resumeAt = position
-                let shouldAutoPlay = isPlaying
-                Task { [weak self] in
-                    await self?.reloadCurrentAt(resumeAt, song: song, forceDirectFallback: false, shouldPlay: shouldAutoPlay)
-                }
+                launchReload(
+                    at: position,
+                    song: song,
+                    forceAAC: false,
+                    preferDirectURL: false,
+                    shouldPlay: isPlaying
+                )
             }
             schedulePreloadNext()
         }
@@ -133,22 +166,37 @@ final class PlayerEngine {
 
     // MARK: - Internal playback state
 
+    @MainActor
+    private final class BgTaskBox {
+        var id: UIBackgroundTaskIdentifier = .invalid
+    }
+
     @ObservationIgnored private let audioSession = AudioSessionManager()
     @ObservationIgnored private let nowPlaying = NowPlayingBridge()
     @ObservationIgnored private let opusServer: OpusServer
-    @ObservationIgnored private let eqDSP = EQDSPState()
-    @ObservationIgnored private var decks: [AVPlayer] = [AVPlayer(), AVPlayer()]
+    @ObservationIgnored private let deckEQDSPs = [EQDSPState(), EQDSPState()]
+    @ObservationIgnored private var isUpdatingEQ = false
+    @ObservationIgnored nonisolated(unsafe) private var decks: [AVPlayer] = [AVPlayer(), AVPlayer()]
     @ObservationIgnored private var activeDeck = 0
     @ObservationIgnored private var deckLoaders: [PlaylistLoader?] = [nil, nil]
     @ObservationIgnored private var deckStreams: [ResolvedStream?] = [nil, nil]
+    @ObservationIgnored private var deckExpectedDurations: [TimeInterval?] = [nil, nil]
     @ObservationIgnored private var deckGains: [Float] = [1, 1]
-    @ObservationIgnored private var timeObserver: Any?
-    @ObservationIgnored private var observedDeck: Int?
-    @ObservationIgnored private var endObserver: NSObjectProtocol?
-    @ObservationIgnored private var failedEndObserver: NSObjectProtocol?
-    @ObservationIgnored private var itemStatusObservation: NSKeyValueObservation?
+    @ObservationIgnored nonisolated(unsafe) private var timeObserver: Any?
+    @ObservationIgnored nonisolated(unsafe) private var observedDeck: Int?
+    @ObservationIgnored nonisolated(unsafe) private var endObserver: NSObjectProtocol?
+    @ObservationIgnored nonisolated(unsafe) private var failedEndObserver: NSObjectProtocol?
+    @ObservationIgnored nonisolated(unsafe) private var itemStatusObservation: NSKeyValueObservation?
+    @ObservationIgnored private var handledEndForItem: ObjectIdentifier?
+    @ObservationIgnored private var failedItemID: ObjectIdentifier?
     @ObservationIgnored private var recoveryAttemptsForCurrent = 0
+    @ObservationIgnored private var userPausedDuringLoad = false
+    @ObservationIgnored private var isInBackground = false
+    @ObservationIgnored nonisolated(unsafe) private var backgroundObserver: NSObjectProtocol?
+    @ObservationIgnored nonisolated(unsafe) private var foregroundObserver: NSObjectProtocol?
+    @ObservationIgnored private var activeBgTasks: Set<UIBackgroundTaskIdentifier> = []
     @ObservationIgnored private var playTask: Task<Void, Never>?
+    @ObservationIgnored private var reloadTask: Task<Void, Never>?
     @ObservationIgnored private var preloadTask: Task<Void, Never>?
     @ObservationIgnored private var preloadedNext: (videoID: String, stream: ResolvedStream)?
     @ObservationIgnored private var crossfadeTask: Task<Void, Never>?
@@ -156,6 +204,7 @@ final class PlayerEngine {
     @ObservationIgnored private var radioContinuation: String?
     @ObservationIgnored private var radioSeedVideoID: String?
     @ObservationIgnored private var radioTask: Task<Void, Never>?
+    @ObservationIgnored private var unshuffledQueue: [QueueItem] = []
     @ObservationIgnored private var reportedCurrentTrack = false
     @ObservationIgnored private var sleepTask: Task<Void, Never>?
     @ObservationIgnored private var isLikedProvider: () -> Bool = { false }
@@ -184,7 +233,9 @@ final class PlayerEngine {
             initialGains = savedEQ.defaultGains
         }
         self.eqGains = initialGains
-        self.eqDSP.setGains(initialGains)
+        for dsp in self.deckEQDSPs {
+            dsp.setGains(initialGains)
+        }
         if let savedQuality = defaults.string(forKey: Self.qualityStorageKey).flatMap(AudioQuality.init) {
             self.audioQuality = savedQuality
         } else if defaults.object(forKey: Self.opusStorageKey) as? Bool == false {
@@ -205,8 +256,33 @@ final class PlayerEngine {
 
         opusServer.onDeckRefused = { [weak self] deckIndex in
             guard let self, deckIndex == self.activeDeck, let song = self.current else { return }
-            let resumeAt = self.position
-            Task { await self.reloadCurrentAt(resumeAt, song: song, forceDirectFallback: true) }
+            self.recoverFromItemFailure(song: song)
+        }
+
+        isInBackground = UIApplication.shared.applicationState == .background
+        backgroundObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.didEnterBackgroundNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.isInBackground = true
+                // Drop Opus-only preloads so background track switches resolve native AAC streams
+                // instead of relying on a loopback NWListener that iOS suspends in the background.
+                if self.preloadedNext?.stream.opusInitSegment != nil {
+                    self.preloadedNext = nil
+                }
+            }
+        }
+        foregroundObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.willEnterForegroundNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.isInBackground = false
+            }
         }
 
         audioSession.configure(
@@ -227,6 +303,31 @@ final class PlayerEngine {
         ))
 
         restoreQueue()
+    }
+
+    deinit {
+        if let timeObserver, let observedDeck, decks.indices.contains(observedDeck) {
+            decks[observedDeck].removeTimeObserver(timeObserver)
+        }
+        if let endObserver {
+            NotificationCenter.default.removeObserver(endObserver)
+        }
+        if let failedEndObserver {
+            NotificationCenter.default.removeObserver(failedEndObserver)
+        }
+        if let backgroundObserver {
+            NotificationCenter.default.removeObserver(backgroundObserver)
+        }
+        if let foregroundObserver {
+            NotificationCenter.default.removeObserver(foregroundObserver)
+        }
+        itemStatusObservation?.invalidate()
+    }
+
+    private func updateDeckEQGains(_ gains: [Double]) {
+        for dsp in deckEQDSPs {
+            dsp.setGains(gains)
+        }
     }
 
     func bindLikeActions(isLiked: @escaping () -> Bool, toggle: @escaping () -> Void) {
@@ -255,14 +356,13 @@ final class PlayerEngine {
         let wasActive = isEQActive
         var updated = eqGains
         updated[index] = min(max(gainDB, -12), 12)
+        isUpdatingEQ = true
         if eqPreset != .custom {
             eqPreset = .custom
         }
         eqGains = updated
-        let nowActive = isEQActive
-        if !wasActive && nowActive {
-            handleEQModeTransition(wasActive: false, isActive: true)
-        }
+        isUpdatingEQ = false
+        handleEQModeTransition(wasActive: wasActive, isActive: isEQActive)
     }
 
     private func applyPlaybackSpeedToDecks() {
@@ -275,20 +375,31 @@ final class PlayerEngine {
     }
 
     private func handleEQModeTransition(wasActive: Bool, isActive: Bool) {
-        guard wasActive != isActive, let song = current, decks[activeDeck].currentItem != nil else { return }
-        // Only reload when switching into EQ while playing an HLS/Opus stream (MTAudioProcessingTap requires file assets).
+        guard wasActive != isActive else { return }
+        preloadedNext = nil
+        schedulePreloadNext()
+
+        guard let song = current, decks[activeDeck].currentItem != nil else { return }
+        // Only reload when switching into EQ while playing an HLS/Opus/PlaylistLoader stream
+        // (MTAudioProcessingTap requires a direct file/URL asset).
         let currentStream = deckStreams[activeDeck]
         let needsReload = isActive && (currentStream?.isHLS == true || currentStream?.opusInitSegment != nil || currentStream?.playlist != nil)
         if needsReload {
-            let resumeAt = position
-            let shouldAutoPlay = isPlaying
-            Task { [weak self] in
-                await self?.reloadCurrentAt(resumeAt, song: song, forceDirectFallback: true, shouldPlay: shouldAutoPlay)
-            }
+            launchReload(
+                at: position,
+                song: song,
+                forceAAC: true,
+                preferDirectURL: true,
+                shouldPlay: isPlaying
+            )
         } else if isActive, let item = decks[activeDeck].currentItem, item.audioMix == nil {
-            let dsp = eqDSP
-            Task {
+            let deck = activeDeck
+            let dsp = deckEQDSPs[deck]
+            let itemID = ObjectIdentifier(item)
+            Task { [weak self] in
                 if let mix = await AudioEQTapBuilder.makeAudioMix(for: item, dsp: dsp) {
+                    guard let self, self.isEQActive,
+                          self.decks[deck].currentItem.map(ObjectIdentifier.init) == itemID else { return }
                     item.audioMix = mix
                 }
             }
@@ -301,8 +412,18 @@ final class PlayerEngine {
         guard !items.isEmpty else { return }
         let safeIndex = min(max(0, index), items.count - 1)
         cancelCrossfade()
-        queue = items
-        currentIndex = safeIndex
+        unshuffledQueue = items
+        if shuffleEnabled, items.count > 1 {
+            let chosen = items[safeIndex]
+            let rest = items.enumerated().filter { $0.offset != safeIndex }.map(\.element).shuffled()
+            queue = [chosen] + rest
+            currentIndex = 0
+        } else {
+            queue = items
+            currentIndex = safeIndex
+        }
+        radioTask?.cancel()
+        radioTask = nil
         radioContinuation = nil
         radioSeedVideoID = nil
         preloadedNext = nil
@@ -319,10 +440,36 @@ final class PlayerEngine {
         play(tracks.map(QueueItem.init), startingAt: index)
     }
 
-    func playShuffled(_ tracks: [Track]) {
-        guard !tracks.isEmpty else { return }
+    func playShuffled(_ items: [QueueItem]) {
+        guard !items.isEmpty else { return }
+        let start = items.indices.randomElement() ?? 0
         shuffleEnabled = true
-        play(tracks.shuffled().map(QueueItem.init), startingAt: 0)
+        play(items, startingAt: start)
+    }
+
+    func playShuffled(_ tracks: [Track]) {
+        playShuffled(tracks.map(QueueItem.init))
+    }
+
+    private func reshuffleQueue() {
+        guard let currentIndex, queue.indices.contains(currentIndex) else { return }
+        let currentItem = queue[currentIndex]
+        if shuffleEnabled {
+            unshuffledQueue = queue
+            let prefix = Array(queue[...currentIndex])
+            let suffix = currentIndex + 1 < queue.count ? Array(queue[(currentIndex + 1)...]).shuffled() : []
+            queue = prefix + suffix
+        } else if !unshuffledQueue.isEmpty {
+            let present = Set(queue.map(\.id))
+            let known = Set(unshuffledQueue.map(\.id))
+            let restored = unshuffledQueue.filter { present.contains($0.id) }
+                + queue.filter { !known.contains($0.id) }
+            queue = restored
+            self.currentIndex = queue.firstIndex { $0.id == currentItem.id } ?? 0
+        }
+        preloadedNext = nil
+        persistQueue()
+        schedulePreloadNext()
     }
 
     func startRadio(from track: Track) {
@@ -369,6 +516,9 @@ final class PlayerEngine {
             return
         }
         queue.append(item)
+        if preloadedNext?.videoID != upNext?.videoID {
+            preloadedNext = nil
+        }
         persistQueue()
         schedulePreloadNext()
     }
@@ -382,8 +532,13 @@ final class PlayerEngine {
         topUpRadioIfNeeded()
     }
 
+    func jump(to item: QueueItem) {
+        guard let target = queue.firstIndex(where: { $0.id == item.id }) else { return }
+        jump(to: target)
+    }
+
     func moveUpcoming(from offsets: IndexSet, to destination: Int) {
-        guard let currentIndex else { return }
+        guard let currentIndex, currentIndex + 1 < queue.count else { return }
         let base = currentIndex + 1
         var upcoming = Array(queue[base...])
         upcoming.move(fromOffsets: offsets, toOffset: destination)
@@ -394,7 +549,7 @@ final class PlayerEngine {
     }
 
     func removeUpcoming(at offsets: IndexSet) {
-        guard let currentIndex else { return }
+        guard let currentIndex, currentIndex + 1 < queue.count else { return }
         let base = currentIndex + 1
         var upcoming = Array(queue[base...])
         upcoming.remove(atOffsets: offsets)
@@ -405,6 +560,8 @@ final class PlayerEngine {
     }
 
     func clearUpcoming() {
+        radioTask?.cancel()
+        radioTask = nil
         guard let currentIndex, currentIndex + 1 < queue.count else { return }
         queue.removeSubrange((currentIndex + 1)...)
         preloadedNext = nil
@@ -423,6 +580,7 @@ final class PlayerEngine {
 
     func pause() {
         cancelCrossfade()
+        userPausedDuringLoad = true
         decks[activeDeck].pause()
         isPlaying = false
         syncNowPlaying()
@@ -430,15 +588,27 @@ final class PlayerEngine {
 
     func resume() {
         guard current != nil else { return }
+        userPausedDuringLoad = false
         audioSession.activate()
         if decks[activeDeck].currentItem == nil {
-            loadAndPlayCurrent()
+            if playTask == nil && reloadTask == nil {
+                loadAndPlayCurrent()
+            } else {
+                isPlaying = true
+                syncNowPlaying()
+            }
             return
         }
-        decks[activeDeck].defaultRate = isLive ? 1.0 : playbackSpeed
-        decks[activeDeck].play()
+        let player = decks[activeDeck]
+        if !isLive, duration > 0, position >= duration - 0.35 {
+            position = 0
+            handledEndForItem = nil
+            player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
+        }
+        player.defaultRate = isLive ? 1.0 : playbackSpeed
+        player.play()
         if !isLive && playbackSpeed != 1.0 {
-            decks[activeDeck].rate = playbackSpeed
+            player.rate = playbackSpeed
         }
         isPlaying = true
         syncNowPlaying()
@@ -448,6 +618,7 @@ final class PlayerEngine {
         guard !isLive else { return }
         let clamped = max(0, min(seconds, duration > 0 ? duration : seconds))
         position = clamped
+        handledEndForItem = nil
         let cmTime = CMTime(seconds: clamped, preferredTimescale: 600)
         decks[activeDeck].seek(to: cmTime, toleranceBefore: .zero, toleranceAfter: .zero)
         syncNowPlaying()
@@ -460,6 +631,10 @@ final class PlayerEngine {
             pause()
             return
         }
+        if automatic && repeatMode == .one, current != nil {
+            replayCurrentTrack()
+            return
+        }
         guard let nextIdx = nextIndex(automatic: automatic) else {
             pause()
             return
@@ -468,6 +643,42 @@ final class PlayerEngine {
         persistQueue()
         loadAndPlayCurrent()
         topUpRadioIfNeeded()
+    }
+
+    private func replayCurrentTrack() {
+        let deck = activeDeck
+        let player = decks[deck]
+        let expiryValid = deckStreams[deck]?.expiresAt.map { $0 > Date().addingTimeInterval(60) } ?? true
+        guard expiryValid, let item = player.currentItem, item.status == .readyToPlay, let song = current else {
+            loadAndPlayCurrent()
+            return
+        }
+        let targetItemID = ObjectIdentifier(item)
+        let targetSongID = song.id
+        userPausedDuringLoad = false
+        audioSession.activate()
+        position = 0
+        reportedCurrentTrack = false
+        handledEndForItem = nil
+        lastPublishedLyric = nil
+        isPlaying = true
+        syncNowPlaying()
+        player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] finished in
+            Task { @MainActor in
+                guard let self, finished,
+                      self.isPlaying,
+                      self.activeDeck == deck,
+                      self.current?.id == targetSongID,
+                      self.decks[deck].currentItem.map(ObjectIdentifier.init) == targetItemID else { return }
+                let active = self.decks[deck]
+                active.defaultRate = self.isLive ? 1.0 : self.playbackSpeed
+                active.play()
+                if !self.isLive && self.playbackSpeed != 1.0 {
+                    active.rate = self.playbackSpeed
+                }
+                self.syncNowPlaying()
+            }
+        }
     }
 
     func previous() {
@@ -524,8 +735,26 @@ final class PlayerEngine {
 
     private func loadAndPlayCurrent() {
         playTask?.cancel()
+        playTask = nil
+        reloadTask?.cancel()
+        reloadTask = nil
         preloadTask?.cancel()
-        guard let song = current else { return }
+        preloadTask = nil
+        userPausedDuringLoad = false
+
+        detachObservers()
+        decks[activeDeck].pause()
+        decks[activeDeck].replaceCurrentItem(with: nil)
+        deckLoaders[activeDeck] = nil
+        deckStreams[activeDeck] = nil
+        deckExpectedDurations[activeDeck] = nil
+
+        guard let song = current else {
+            isLoading = false
+            isPlaying = false
+            syncNowPlaying()
+            return
+        }
 
         errorMessage = nil
         isLoading = true
@@ -541,50 +770,132 @@ final class PlayerEngine {
         let deckIndex = activeDeck
         let cached = preloadedNext?.videoID == song.videoID ? preloadedNext?.stream : nil
         preloadedNext = nil
+        let bgTask = beginTransitionBackgroundTask()
 
         playTask = Task { [weak self] in
+            defer { self?.endTransitionBackgroundTask(bgTask) }
             guard let self else { return }
             do {
                 let stream: ResolvedStream
-                if let cached, cached.expiresAt.map({ $0 > Date().addingTimeInterval(60) }) ?? true {
+                if let cached, self.isStreamUsable(cached) {
                     stream = cached
                 } else {
                     stream = try await resolveStream(for: song.videoID, forceAAC: false)
                 }
                 guard !Task.isCancelled, self.current?.id == song.id else { return }
-                try await startStream(stream, on: deckIndex, seekTo: nil, preferDirectURL: false)
+                let startedPlaying = try await startStream(
+                    stream,
+                    on: deckIndex,
+                    fallbackDuration: song.duration,
+                    seekTo: nil,
+                    preferDirectURL: false
+                )
+                guard !Task.isCancelled, self.current?.id == song.id else { return }
                 isLoading = false
-                isPlaying = true
+                isPlaying = startedPlaying
+                playTask = nil
                 syncNowPlaying()
                 schedulePreloadNext()
             } catch {
                 guard !Task.isCancelled else { return }
                 isLoading = false
                 isPlaying = false
+                playTask = nil
                 errorMessage = error.localizedDescription
                 syncNowPlaying()
             }
         }
     }
 
+    private func launchReload(
+        at time: TimeInterval,
+        song: QueueItem,
+        forceAAC: Bool,
+        preferDirectURL: Bool,
+        shouldPlay: Bool = true
+    ) {
+        playTask?.cancel()
+        playTask = nil
+        reloadTask?.cancel()
+        userPausedDuringLoad = !shouldPlay
+        reloadTask = Task { [weak self] in
+            await self?.reloadCurrentAt(
+                time,
+                song: song,
+                forceAAC: forceAAC,
+                preferDirectURL: preferDirectURL,
+                shouldPlay: shouldPlay
+            )
+        }
+    }
+
     private func reloadCurrentAt(
         _ time: TimeInterval,
         song: QueueItem,
-        forceDirectFallback: Bool,
+        forceAAC: Bool,
+        preferDirectURL: Bool,
         shouldPlay: Bool = true
     ) async {
+        cancelCrossfade()
+        let bgTask = beginTransitionBackgroundTask()
+        defer { endTransitionBackgroundTask(bgTask) }
         do {
-            let stream = try await resolveStream(for: song.videoID, forceAAC: forceDirectFallback)
-            guard current?.id == song.id else { return }
-            try await startStream(stream, on: activeDeck, seekTo: time, preferDirectURL: forceDirectFallback, autoPlay: shouldPlay)
+            let stream = try await resolveStream(for: song.videoID, forceAAC: forceAAC)
+            guard !Task.isCancelled, current?.id == song.id else { return }
+            let startedPlaying = try await startStream(
+                stream,
+                on: activeDeck,
+                fallbackDuration: song.duration,
+                seekTo: time,
+                preferDirectURL: preferDirectURL,
+                autoPlay: shouldPlay
+            )
+            guard !Task.isCancelled, current?.id == song.id else { return }
             errorMessage = nil
             isLoading = false
-            isPlaying = shouldPlay
+            isPlaying = startedPlaying
+            reloadTask = nil
             syncNowPlaying()
         } catch {
+            guard !Task.isCancelled else { return }
             isLoading = false
+            isPlaying = false
+            reloadTask = nil
             errorMessage = error.localizedDescription
+            syncNowPlaying()
         }
+    }
+
+    private func beginTransitionBackgroundTask() -> UIBackgroundTaskIdentifier {
+        let box = BgTaskBox()
+        let taskID = UIApplication.shared.beginBackgroundTask(withName: "NeiroTrackTransition") { [weak self, box] in
+            Task { @MainActor in
+                self?.endTransitionBackgroundTask(box.id)
+            }
+        }
+        box.id = taskID
+        if taskID != .invalid {
+            activeBgTasks.insert(taskID)
+        }
+        return taskID
+    }
+
+    private func endTransitionBackgroundTask(_ id: UIBackgroundTaskIdentifier) {
+        guard id != .invalid, activeBgTasks.remove(id) != nil else { return }
+        UIApplication.shared.endBackgroundTask(id)
+    }
+
+    private func isStreamUsable(_ stream: ResolvedStream) -> Bool {
+        if let expiry = stream.expiresAt, expiry <= Date().addingTimeInterval(60) {
+            return false
+        }
+        if stream.opusInitSegment != nil && (isInBackground || !opusServer.isReady) {
+            return false
+        }
+        if isEQActive && (stream.isHLS || stream.opusInitSegment != nil) {
+            return false
+        }
+        return true
     }
 
     private func handleAudioRouteChanged() {
@@ -612,7 +923,13 @@ final class PlayerEngine {
         syncNowPlaying()
     }
 
-    private func recoverFromItemFailure(song: QueueItem) {
+    private func recoverFromItemFailure(song: QueueItem, itemID: ObjectIdentifier? = nil) {
+        guard current?.id == song.id else { return }
+        let resolvedItemID = itemID ?? decks[activeDeck].currentItem.map(ObjectIdentifier.init)
+        if let resolvedItemID {
+            guard failedItemID != resolvedItemID else { return }
+            failedItemID = resolvedItemID
+        }
         guard recoveryAttemptsForCurrent < 2 else {
             isPlaying = false
             errorMessage = decks[activeDeck].currentItem?.error?.localizedDescription
@@ -620,10 +937,18 @@ final class PlayerEngine {
             return
         }
         recoveryAttemptsForCurrent += 1
+        let attempt = recoveryAttemptsForCurrent
         let resumeAt = position
-        Task { [weak self] in
-            await self?.reloadCurrentAt(resumeAt, song: song, forceDirectFallback: true)
-        }
+        let shouldAutoPlay = isPlaying || !userPausedDuringLoad
+        // First retry switches from Opus loopback to native AAC (with PlaylistLoader byte-range HLS).
+        // Second retry falls back to direct HLS / file URL (capped by forwardPlaybackEndTime).
+        launchReload(
+            at: resumeAt,
+            song: song,
+            forceAAC: true,
+            preferDirectURL: attempt >= 2,
+            shouldPlay: shouldAutoPlay
+        )
     }
 
     private func resolveStream(for videoID: String, forceAAC: Bool) async throws -> ResolvedStream {
@@ -631,30 +956,56 @@ final class PlayerEngine {
             return local
         }
         let needFileForEQ = isEQActive
+        // Avoid loopback OpusServer in the background: iOS suspends NWListener sockets when backgrounded,
+        // causing track switches to fail and fall back. Native AAC streams directly via mediaserverd.
+        let avoidOpusServer = forceAAC || needFileForEQ || isInBackground
         let effectiveQuality: AudioQuality = (forceAAC || needFileForEQ) && (audioQuality == .highest || audioQuality == .high)
             ? .standard
             : audioQuality
-        let wantOpus = !forceAAC && !needFileForEQ && (effectiveQuality == .highest || effectiveQuality == .high || effectiveQuality == .low)
+        let wantOpus = !avoidOpusServer && (effectiveQuality == .highest || effectiveQuality == .high || effectiveQuality == .low)
         let opusReady = wantOpus ? await opusServer.start() : false
         return try await ytm.stream(videoID: videoID, quality: effectiveQuality, allowOpus: opusReady)
     }
 
-    private func makePlayerItem(for stream: ResolvedStream, deck: Int, preferDirectURL: Bool = false) -> AVPlayerItem {
+    private func makePlayerItem(
+        for stream: ResolvedStream,
+        deck: Int,
+        fallbackDuration: TimeInterval?,
+        preferDirectURL: Bool = false
+    ) -> AVPlayerItem {
         deckLoaders[deck] = nil
         let item: AVPlayerItem
+        let usedDirectFile: Bool
         if stream.url.isFileURL {
             item = AVPlayerItem(url: stream.url)
+            usedDirectFile = true
         } else if preferDirectURL || isEQActive {
-            item = AVPlayerItem(url: isEQActive ? stream.url : (stream.hlsURL ?? stream.url))
+            let targetURL = isEQActive ? stream.url : (stream.hlsURL ?? stream.url)
+            item = AVPlayerItem(url: targetURL)
+            usedDirectFile = isEQActive || stream.hlsURL == nil
         } else if stream.opusInitSegment != nil, let opusURL = opusServer.url(for: stream, deck: deck) {
             item = AVPlayerItem(url: opusURL)
-        } else if let playlist = stream.playlist, !stream.isHLS {
+            usedDirectFile = false
+        } else if stream.opusInitSegment == nil, let playlist = stream.playlist, !stream.isHLS {
             let (asset, loader) = PlaylistLoader.asset(playing: playlist)
             deckLoaders[deck] = loader
             item = AVPlayerItem(asset: asset)
+            usedDirectFile = false
         } else {
             item = AVPlayerItem(url: stream.url)
+            usedDirectFile = !stream.isHLS
         }
+
+        // YouTube's AAC files (including offline downloads and direct fallback URLs) are fragmented MP4s
+        // whose moov header ALSO states the full duration. AVFoundation sums moov + moof, reporting ~2x
+        // the length (e.g. a 4-min song becoming 7-8 min) and playing minutes of silence past the end
+        // without posting AVPlayerItemDidPlayToEndTime. Stopping at the real duration fixes both.
+        let expectedDuration = stream.duration ?? fallbackDuration
+        deckExpectedDurations[deck] = expectedDuration
+        if usedDirectFile, !stream.isLive, let realDuration = expectedDuration, realDuration > 0 {
+            item.forwardPlaybackEndTime = CMTime(seconds: realDuration, preferredTimescale: 1000)
+        }
+
         item.audioTimePitchAlgorithm = .timeDomain
         return item
     }
@@ -662,23 +1013,32 @@ final class PlayerEngine {
     private func startStream(
         _ stream: ResolvedStream,
         on deck: Int,
+        fallbackDuration: TimeInterval?,
         seekTo: TimeInterval?,
         preferDirectURL: Bool = false,
         autoPlay: Bool = true
-    ) async throws {
+    ) async throws -> Bool {
+        try Task.checkCancellation()
         let player = decks[deck]
-        let item = makePlayerItem(for: stream, deck: deck, preferDirectURL: preferDirectURL)
+        let item = makePlayerItem(
+            for: stream,
+            deck: deck,
+            fallbackDuration: fallbackDuration,
+            preferDirectURL: preferDirectURL
+        )
         if isEQActive && !stream.isHLS && stream.opusInitSegment == nil {
-            if let mix = await AudioEQTapBuilder.makeAudioMix(for: item, dsp: eqDSP) {
+            if let mix = await AudioEQTapBuilder.makeAudioMix(for: item, dsp: deckEQDSPs[deck]) {
                 item.audioMix = mix
             }
         }
+        try Task.checkCancellation()
+
         deckStreams[deck] = stream
         deckGains[deck] = gain(for: stream.loudnessDb)
         isLive = stream.isLive
         activeQualityBadge = Self.qualityBadge(for: stream, preferDirectURL: preferDirectURL)
-        if let streamDuration = stream.duration, streamDuration > 0 {
-            duration = streamDuration
+        if let realDuration = stream.duration ?? fallbackDuration, realDuration > 0 {
+            duration = realDuration
         }
 
         player.replaceCurrentItem(with: item)
@@ -688,8 +1048,13 @@ final class PlayerEngine {
 
         if let seekTo, seekTo > 0, !stream.isLive {
             await player.seek(to: CMTime(seconds: seekTo, preferredTimescale: 600))
+            try Task.checkCancellation()
+            guard player.currentItem === item else {
+                throw CancellationError()
+            }
         }
-        if autoPlay {
+        let shouldPlayNow = autoPlay && !userPausedDuringLoad
+        if shouldPlayNow {
             player.play()
             if !stream.isLive && playbackSpeed != 1.0 {
                 player.rate = playbackSpeed
@@ -697,6 +1062,7 @@ final class PlayerEngine {
         } else {
             player.pause()
         }
+        return shouldPlayNow
     }
 
     private static func qualityBadge(for stream: ResolvedStream, preferDirectURL: Bool) -> String {
@@ -722,11 +1088,12 @@ final class PlayerEngine {
         }
     }
 
-    private func attachObservers(to deck: Int) {
+    private func detachObservers() {
         if let timeObserver, let observedDeck {
             decks[observedDeck].removeTimeObserver(timeObserver)
             self.timeObserver = nil
         }
+        observedDeck = nil
         if let endObserver {
             NotificationCenter.default.removeObserver(endObserver)
             self.endObserver = nil
@@ -737,6 +1104,12 @@ final class PlayerEngine {
         }
         itemStatusObservation?.invalidate()
         itemStatusObservation = nil
+        handledEndForItem = nil
+        failedItemID = nil
+    }
+
+    private func attachObservers(to deck: Int) {
+        detachObservers()
 
         observedDeck = deck
         let player = decks[deck]
@@ -744,28 +1117,73 @@ final class PlayerEngine {
         timeObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] cmTime in
             let secs = cmTime.seconds
             MainActor.assumeIsolated {
-                guard let self, self.activeDeck == deck, secs.isFinite else { return }
+                guard let self, self.activeDeck == deck, secs.isFinite, let item = player.currentItem else { return }
                 self.position = max(0, secs)
-                if let itemDur = player.currentItem?.duration.seconds, itemDur.isFinite, itemDur > 0 {
-                    self.duration = itemDur
+
+                let end = item.forwardPlaybackEndTime
+                let resolvedDuration: TimeInterval?
+                if end.isNumeric {
+                    resolvedDuration = end.seconds
+                } else if item.duration.isNumeric {
+                    let raw = item.duration.seconds
+                    if !self.isLive,
+                       let expected = self.deckExpectedDurations[deck],
+                       expected > 10,
+                       raw > expected * 1.35 {
+                        // Defensive cap if AVFoundation double-counts moov + moof on any non-live stream.
+                        item.forwardPlaybackEndTime = CMTime(seconds: expected, preferredTimescale: 1000)
+                        resolvedDuration = expected
+                    } else {
+                        resolvedDuration = raw
+                    }
+                } else {
+                    resolvedDuration = nil
                 }
+
+                var durationChanged = false
+                if let dur = resolvedDuration, dur.isFinite, dur > 0 {
+                    if abs(dur - self.duration) > 0.5 {
+                        durationChanged = true
+                    }
+                    self.duration = dur
+                }
+
+                // Safety net: if AVFoundation reaches or drifts past forwardPlaybackEndTime without
+                // delivering AVPlayerItemDidPlayToEndTime, advance once for this item.
+                let itemID = ObjectIdentifier(item)
+                if !self.isLive,
+                   !self.isCrossfading,
+                   self.isPlaying,
+                   self.handledEndForItem != itemID,
+                   item.forwardPlaybackEndTime.isNumeric {
+                    let cap = item.forwardPlaybackEndTime.seconds
+                    if cap > 0 && (secs >= cap + 0.35 || (secs >= cap - 0.15 && player.timeControlStatus == .paused)) {
+                        self.handledEndForItem = itemID
+                        self.next(automatic: true)
+                        return
+                    }
+                }
+
                 self.reportHistoryIfReady()
                 self.checkCrossfadeTrigger()
                 let liveLyric = self.isPlaying ? self.liveLyricProvider?(self.position) : nil
-                if liveLyric != self.lastPublishedLyric {
+                if liveLyric != self.lastPublishedLyric || durationChanged {
                     self.syncNowPlaying()
                 }
             }
         }
 
         if let currentItem = player.currentItem {
+            let itemID = ObjectIdentifier(currentItem)
             endObserver = NotificationCenter.default.addObserver(
                 forName: .AVPlayerItemDidPlayToEndTime,
                 object: currentItem,
                 queue: .main
             ) { [weak self] _ in
                 MainActor.assumeIsolated {
-                    guard let self, self.activeDeck == deck, !self.isCrossfading else { return }
+                    guard let self, self.activeDeck == deck, !self.isCrossfading,
+                          self.handledEndForItem != itemID else { return }
+                    self.handledEndForItem = itemID
                     self.next(automatic: true)
                 }
             }
@@ -776,14 +1194,18 @@ final class PlayerEngine {
                 queue: .main
             ) { [weak self] _ in
                 MainActor.assumeIsolated {
-                    guard let self, self.activeDeck == deck, let song = self.current else { return }
-                    self.recoverFromItemFailure(song: song)
+                    guard let self, self.activeDeck == deck,
+                          self.decks[deck].currentItem.map(ObjectIdentifier.init) == itemID,
+                          let song = self.current else { return }
+                    self.recoverFromItemFailure(song: song, itemID: itemID)
                 }
             }
 
             itemStatusObservation = Self.observeItemFailure(currentItem) { [weak self] in
-                guard let self, self.activeDeck == deck, let song = self.current else { return }
-                self.recoverFromItemFailure(song: song)
+                guard let self, self.activeDeck == deck,
+                      self.decks[deck].currentItem.map(ObjectIdentifier.init) == itemID,
+                      let song = self.current else { return }
+                self.recoverFromItemFailure(song: song, itemID: itemID)
             }
         }
     }
@@ -814,9 +1236,16 @@ final class PlayerEngine {
 
             try? await Task.sleep(for: .seconds(2))
             guard let self, !Task.isCancelled else { return }
-            if self.preloadedNext?.videoID == upcoming.videoID { return }
+            if let existing = self.preloadedNext,
+               existing.videoID == upcoming.videoID,
+               self.isStreamUsable(existing.stream) {
+                return
+            }
             if let stream = try? await resolveStream(for: upcoming.videoID, forceAAC: false) {
-                preloadedNext = (upcoming.videoID, stream)
+                guard !Task.isCancelled,
+                      self.upNext?.videoID == upcoming.videoID,
+                      self.isStreamUsable(stream) else { return }
+                self.preloadedNext = (upcoming.videoID, stream)
             }
         }
     }
@@ -839,18 +1268,35 @@ final class PlayerEngine {
 
     private func beginCrossfade(to nextIdx: Int, duration fadeDuration: TimeInterval) {
         let nextSong = queue[nextIdx]
-        guard let nextStream = preloadedNext?.videoID == nextSong.videoID ? preloadedNext?.stream : nil else {
+        guard let nextStream = preloadedNext?.videoID == nextSong.videoID ? preloadedNext?.stream : nil,
+              isStreamUsable(nextStream) else {
             return
         }
         preloadedNext = nil
         isCrossfading = true
+        let bgTask = beginTransitionBackgroundTask()
 
         let outgoingDeck = activeDeck
         let incomingDeck = 1 - activeDeck
         let incomingPlayer = decks[incomingDeck]
         let outgoingPlayer = decks[outgoingDeck]
 
-        let item = makePlayerItem(for: nextStream, deck: incomingDeck)
+        let item = makePlayerItem(
+            for: nextStream,
+            deck: incomingDeck,
+            fallbackDuration: nextSong.duration
+        )
+        if isEQActive && !nextStream.isHLS && nextStream.opusInitSegment == nil {
+            let dsp = deckEQDSPs[incomingDeck]
+            let itemID = ObjectIdentifier(item)
+            Task { [weak self] in
+                if let mix = await AudioEQTapBuilder.makeAudioMix(for: item, dsp: dsp) {
+                    guard let self, self.isEQActive,
+                          self.decks[incomingDeck].currentItem.map(ObjectIdentifier.init) == itemID else { return }
+                    item.audioMix = mix
+                }
+            }
+        }
         deckStreams[incomingDeck] = nextStream
         let incomingGain = gain(for: nextStream.loudnessDb)
         let outgoingGain = deckGains[outgoingDeck]
@@ -858,7 +1304,11 @@ final class PlayerEngine {
 
         incomingPlayer.replaceCurrentItem(with: item)
         incomingPlayer.volume = 0
+        incomingPlayer.defaultRate = nextStream.isLive ? 1.0 : playbackSpeed
         incomingPlayer.play()
+        if !nextStream.isLive && playbackSpeed != 1.0 {
+            incomingPlayer.rate = playbackSpeed
+        }
 
         activeDeck = incomingDeck
         currentIndex = nextIdx
@@ -867,6 +1317,7 @@ final class PlayerEngine {
         isLive = nextStream.isLive
         activeQualityBadge = Self.qualityBadge(for: nextStream, preferDirectURL: false)
         reportedCurrentTrack = false
+        recoveryAttemptsForCurrent = 0
         lastPublishedLyric = nil
         attachObservers(to: incomingDeck)
         persistQueue()
@@ -876,23 +1327,27 @@ final class PlayerEngine {
         topUpRadioIfNeeded()
 
         crossfadeTask?.cancel()
+        let startedAt = Date()
+        let safeFadeDuration = max(0.25, fadeDuration)
         crossfadeTask = Task { [weak self] in
-            let steps = max(12, Int(fadeDuration * 20))
-            let stepNs = UInt64((fadeDuration / Double(steps)) * 1_000_000_000)
-            for step in 1...steps {
-                try? await Task.sleep(nanoseconds: stepNs)
-                guard self != nil, !Task.isCancelled else { return }
-                let progress = Float(step) / Float(steps)
+            defer { self?.endTransitionBackgroundTask(bgTask) }
+            while !Task.isCancelled {
+                let elapsed = Date().timeIntervalSince(startedAt)
+                let progress = Float(min(max(elapsed / safeFadeDuration, 0), 1))
                 // Equal-power crossfade curve for perceptually constant loudness.
                 let outFactor = cos(progress * .pi * 0.5)
                 let inFactor = sin(progress * .pi * 0.5)
                 outgoingPlayer.volume = outgoingGain * outFactor
                 incomingPlayer.volume = incomingGain * inFactor
+                if progress >= 1 { break }
+                try? await Task.sleep(for: .milliseconds(50))
             }
             guard let self, !Task.isCancelled else { return }
             outgoingPlayer.pause()
             outgoingPlayer.replaceCurrentItem(with: nil)
             deckLoaders[outgoingDeck] = nil
+            deckStreams[outgoingDeck] = nil
+            deckExpectedDurations[outgoingDeck] = nil
             incomingPlayer.volume = incomingGain
             isCrossfading = false
         }
@@ -906,6 +1361,8 @@ final class PlayerEngine {
             decks[otherDeck].pause()
             decks[otherDeck].replaceCurrentItem(with: nil)
             deckLoaders[otherDeck] = nil
+            deckStreams[otherDeck] = nil
+            deckExpectedDurations[otherDeck] = nil
             decks[activeDeck].volume = deckGains[activeDeck]
             isCrossfading = false
         }
@@ -930,10 +1387,6 @@ final class PlayerEngine {
         if automatic && repeatMode == .one {
             return currentIndex
         }
-        if shuffleEnabled && queue.count > 1 {
-            let candidates = queue.indices.filter { $0 != currentIndex }
-            return candidates.randomElement()
-        }
         if currentIndex + 1 < queue.count {
             return currentIndex + 1
         }
@@ -944,30 +1397,38 @@ final class PlayerEngine {
     }
 
     private func topUpRadioIfNeeded() {
-        guard autoplayEnabled, let currentIndex, let song = current else { return }
+        guard autoplayEnabled, repeatMode == .off, let currentIndex, let song = current else { return }
         let remaining = queue.count - 1 - currentIndex
         guard remaining <= 2 else { return }
+
+        let seedVideoID = song.videoID
+        let continuationToken = radioContinuation
+        let needsFreshSeed = continuationToken == nil && radioSeedVideoID != seedVideoID
+        guard continuationToken != nil || needsFreshSeed else { return }
 
         radioTask?.cancel()
         radioTask = Task { [weak self] in
             guard let self else { return }
-            let existingIDs = Set(queue.map(\.videoID))
             let page: RadioPage?
-            if let continuation = radioContinuation {
-                page = try? await ytm.radio(continuation: continuation)
-            } else if radioSeedVideoID != song.videoID {
-                radioSeedVideoID = song.videoID
-                page = try? await ytm.radio(videoID: song.videoID)
+            if let continuationToken {
+                page = try? await ytm.radio(continuation: continuationToken)
             } else {
-                page = nil
+                page = try? await ytm.radio(videoID: seedVideoID)
             }
-            guard !Task.isCancelled, let page else { return }
+            guard !Task.isCancelled, let page,
+                  self.autoplayEnabled, self.repeatMode == .off else { return }
+            if continuationToken == nil {
+                self.radioSeedVideoID = seedVideoID
+            }
+            let existingIDs = Set(self.queue.map(\.videoID))
             let additions = page.tracks.filter { !existingIDs.contains($0.videoID) }.map(QueueItem.init)
             if !additions.isEmpty {
-                queue.append(contentsOf: additions)
-                radioContinuation = page.continuation
-                persistQueue()
-                schedulePreloadNext()
+                self.queue.append(contentsOf: additions)
+                self.radioContinuation = page.continuation
+                self.persistQueue()
+                self.schedulePreloadNext()
+            } else {
+                self.radioContinuation = page.continuation
             }
         }
     }
@@ -1001,11 +1462,26 @@ final class PlayerEngine {
 
     private func persistQueue() {
         let defaults = UserDefaults.standard
-        if let data = try? JSONEncoder().encode(Array(queue.prefix(200))) {
+        let limit = 200
+        let slice: [QueueItem]
+        let savedIndex: Int?
+        if queue.count <= limit {
+            slice = queue
+            savedIndex = currentIndex
+        } else if let idx = currentIndex, queue.indices.contains(idx) {
+            let start = max(0, min(idx - 20, queue.count - limit))
+            let end = min(queue.count, start + limit)
+            slice = Array(queue[start..<end])
+            savedIndex = idx - start
+        } else {
+            slice = Array(queue.prefix(limit))
+            savedIndex = nil
+        }
+        if let data = try? JSONEncoder().encode(slice) {
             defaults.set(data, forKey: Self.queueStorageKey)
         }
-        if let currentIndex {
-            defaults.set(currentIndex, forKey: Self.indexStorageKey)
+        if let savedIndex {
+            defaults.set(savedIndex, forKey: Self.indexStorageKey)
         } else {
             defaults.removeObject(forKey: Self.indexStorageKey)
         }

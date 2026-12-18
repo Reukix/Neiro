@@ -103,12 +103,16 @@ struct AddToPlaylistSheet: View {
                     Button("Done") { dismiss() }
                 }
             }
-            .task {
+            .task(id: track.videoID) {
                 isLoading = true
+                errorMessage = nil
+                holding = []
                 if account.editablePlaylists.isEmpty {
                     await account.refreshLibraryMetadata()
                 }
+                guard !Task.isCancelled else { return }
                 holding = (try? await ytm.playlists(holding: track.videoID)) ?? []
+                guard !Task.isCancelled else { return }
                 isLoading = false
             }
         }

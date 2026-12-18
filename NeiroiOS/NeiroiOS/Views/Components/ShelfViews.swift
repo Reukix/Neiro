@@ -226,7 +226,7 @@ struct ShelfSectionView: View {
             LazyHStack(alignment: .top, spacing: isWide ? 20 : 16) {
                 ForEach(Array(columns.enumerated()), id: \.offset) { colIndex, columnTracks in
                     VStack(spacing: 10) {
-                        ForEach(Array(columnTracks.enumerated()), id: \.element.videoID) { rowIndex, track in
+                        ForEach(Array(columnTracks.enumerated()), id: \.offset) { rowIndex, track in
                             let flatIndex = colIndex * 4 + rowIndex
                             TrackRowView(
                                 track: track,

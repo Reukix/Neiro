@@ -18,81 +18,84 @@ struct TrackRowView: View {
     private var isCurrent: Bool { player.current?.videoID == track.videoID }
 
     var body: some View {
-        Button(action: onPlay) {
-            HStack(spacing: 12) {
-                if let index {
-                    ZStack {
-                        if isCurrent {
-                            EqualizerBars(isPlaying: player.isPlaying)
-                        } else {
-                            Text("\(index + 1)")
-                                .font(.subheadline.monospacedDigit())
-                                .foregroundStyle(.secondary)
+        HStack(spacing: 10) {
+            Button(action: onPlay) {
+                HStack(spacing: 12) {
+                    if let index {
+                        ZStack {
+                            if isCurrent {
+                                EqualizerBars(isPlaying: player.isPlaying)
+                            } else {
+                                Text("\(index + 1)")
+                                    .font(.subheadline.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                            }
                         }
-                    }
-                    .frame(width: 24)
-                } else {
-                    ZStack {
-                        ArtworkView(url: track.thumbnails.last?.url ?? track.thumbnails.first?.url, cornerRadius: 6)
-                            .frame(width: 48, height: 48)
-                        if isCurrent {
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .fill(.black.opacity(0.48))
+                        .frame(width: 24)
+                    } else {
+                        ZStack {
+                            ArtworkView(url: track.thumbnails.last?.url ?? track.thumbnails.first?.url, cornerRadius: 6)
                                 .frame(width: 48, height: 48)
-                            EqualizerBars(isPlaying: player.isPlaying)
+                            if isCurrent {
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .fill(.black.opacity(0.48))
+                                    .frame(width: 48, height: 48)
+                                EqualizerBars(isPlaying: player.isPlaying)
+                            }
                         }
                     }
-                }
 
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 5) {
-                        Text(track.title)
-                            .font(.body.weight(isCurrent ? .semibold : .regular))
-                            .foregroundStyle(isCurrent ? theme.accent : .primary)
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 5) {
+                            Text(track.title)
+                                .font(.body.weight(isCurrent ? .semibold : .regular))
+                                .foregroundStyle(isCurrent ? theme.accent : .primary)
+                                .lineLimit(1)
+                            if track.isExplicit {
+                                Image(systemName: "e.square.fill")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        Text(subtitle)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
                             .lineLimit(1)
-                        if track.isExplicit {
-                            Image(systemName: "e.square.fill")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
                     }
-                    Text(subtitle)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
 
-                Spacer(minLength: 8)
+                    Spacer(minLength: 8)
 
-                if downloads.isDownloaded(track.videoID) {
-                    Image(systemName: "arrow.down.circle.fill")
-                        .font(.caption2)
-                        .foregroundStyle(theme.accent)
-                } else if downloads.isDownloading(track.videoID) {
-                    ProgressView()
-                        .controlSize(.mini)
-                }
+                    if downloads.isDownloaded(track.videoID) {
+                        Image(systemName: "arrow.down.circle.fill")
+                            .font(.caption2)
+                            .foregroundStyle(theme.accent)
+                    } else if downloads.isDownloading(track.videoID) {
+                        ProgressView()
+                            .controlSize(.mini)
+                    }
 
-                if let duration = track.duration, duration > 0 {
-                    Text(NeiroTheme.formatTime(duration))
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.tertiary)
+                    if let duration = track.duration, duration > 0 {
+                        Text(NeiroTheme.formatTime(duration))
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.tertiary)
+                    }
                 }
-
-                Menu {
-                    trackMenuItems
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .frame(width: 30, height: 30)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
+                .contentShape(.rect)
             }
-            .contentShape(.rect)
+            .buttonStyle(.plain)
+
+            Menu {
+                trackMenuItems
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 30, height: 30)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("More Options")
         }
-        .buttonStyle(.plain)
         .contextMenu {
             trackMenuItems
         }

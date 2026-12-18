@@ -91,7 +91,7 @@ struct SongTableRow: View {
         .contextMenu { menu.environment(\.playlistRowShaping, shaping.map { PlaylistRowShaping(songs: $0.songs,
                                                                                               chosen: $0.chosen,
                                                                                               showsKeys: true) }) }
-        .songDrag(from: playlist, moves: moves, drag)
+        .songDrag(from: playlist, moves: moves, preview: shaping?.chosen ?? [track], drag)
     }
 
     /// Several rows chosen, this among them: theirs; otherwise this song's.

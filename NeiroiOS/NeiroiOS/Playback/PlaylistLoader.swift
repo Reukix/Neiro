@@ -22,6 +22,11 @@ final class PlaylistLoader: NSObject, AVAssetResourceLoaderDelegate, Sendable {
         shouldWaitForLoadingOfRequestedResource request: AVAssetResourceLoadingRequest
     ) -> Bool {
         guard request.request.url?.scheme == "neiro-playlist" else { return false }
+        if let info = request.contentInformationRequest {
+            info.contentType = "public.m3u-playlist"
+            info.contentLength = Int64(playlist.count)
+            info.isByteRangeAccessSupported = false
+        }
         request.dataRequest?.respond(with: playlist)
         request.finishLoading()
         return true

@@ -80,7 +80,12 @@ struct RootTabView: View {
             }
             .tint(theme.accent)
         }
-        .sheet(isPresented: $coordinator.showSettings) {
+        .sheet(isPresented: $coordinator.showSettings, onDismiss: {
+            if coordinator.pendingSignInAfterSettings {
+                coordinator.pendingSignInAfterSettings = false
+                coordinator.showSignIn = true
+            }
+        }) {
             SettingsSheet()
                 .environment(account)
                 .environment(player)
@@ -141,7 +146,7 @@ struct RootTabView: View {
                 }
         } else {
             tabs
-                .safeAreaInset(edge: .bottom, spacing: 0) {
+                .overlay(alignment: .bottom) {
                     if player.current != nil && !showsDuoSideDrawer {
                         MiniPlayerBar {
                             coordinator.showNowPlaying = true
@@ -157,13 +162,19 @@ struct RootTabView: View {
         for tab: AppTab,
         @ViewBuilder content: @escaping (Binding<[NavigationRoute]>) -> Content
     ) -> some View {
-        TabNavigationContainer(tab: tab, ytm: ytm, content: content)
+        TabNavigationContainer(
+            tab: tab,
+            ytm: ytm,
+            isLandscapeCoverFlowActive: isPhoneLandscape,
+            content: content
+        )
     }
 }
 
 private struct TabNavigationContainer<Content: View>: View {
     let tab: AppTab
     let ytm: YTMClient
+    let isLandscapeCoverFlowActive: Bool
     @ViewBuilder let content: (Binding<[NavigationRoute]>) -> Content
 
     @Environment(AppCoordinator.self) private var coordinator
@@ -198,14 +209,21 @@ private struct TabNavigationContainer<Content: View>: View {
                 }
         }
         .onChange(of: coordinator.pendingRoute, initial: true) { _, nextRoute in
-            guard let nextRoute, coordinator.selectedTab == tab else { return }
+            guard !isLandscapeCoverFlowActive, let nextRoute, coordinator.selectedTab == tab else { return }
             coordinator.pendingRoute = nil
             if path.last != nextRoute {
                 path.append(nextRoute)
             }
         }
         .onChange(of: coordinator.selectedTab) { _, activeTab in
-            guard activeTab == tab, let nextRoute = coordinator.pendingRoute else { return }
+            guard !isLandscapeCoverFlowActive, activeTab == tab, let nextRoute = coordinator.pendingRoute else { return }
+            coordinator.pendingRoute = nil
+            if path.last != nextRoute {
+                path.append(nextRoute)
+            }
+        }
+        .onChange(of: isLandscapeCoverFlowActive) { _, isLandscape in
+            guard !isLandscape, coordinator.selectedTab == tab, let nextRoute = coordinator.pendingRoute else { return }
             coordinator.pendingRoute = nil
             if path.last != nextRoute {
                 path.append(nextRoute)

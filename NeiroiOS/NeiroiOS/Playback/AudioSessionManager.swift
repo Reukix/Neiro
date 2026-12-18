@@ -5,10 +5,16 @@ import Foundation
 /// interruptions, and audio route changes without breaking playback when switching AirPlay devices.
 @MainActor
 final class AudioSessionManager {
-    private var interruptionObserver: NSObjectProtocol?
-    private var routeObserver: NSObjectProtocol?
-    private var resetObserver: NSObjectProtocol?
+    nonisolated(unsafe) private var interruptionObserver: NSObjectProtocol?
+    nonisolated(unsafe) private var routeObserver: NSObjectProtocol?
+    nonisolated(unsafe) private var resetObserver: NSObjectProtocol?
     private var wasPlayingBeforeInterruption = false
+
+    deinit {
+        if let interruptionObserver { NotificationCenter.default.removeObserver(interruptionObserver) }
+        if let routeObserver { NotificationCenter.default.removeObserver(routeObserver) }
+        if let resetObserver { NotificationCenter.default.removeObserver(resetObserver) }
+    }
 
     func configure(
         isPlaying: @escaping @MainActor () -> Bool,
@@ -16,6 +22,9 @@ final class AudioSessionManager {
         resume: @escaping @MainActor () -> Void,
         onRouteChanged: @escaping @MainActor () -> Void
     ) {
+        if let interruptionObserver { NotificationCenter.default.removeObserver(interruptionObserver) }
+        if let routeObserver { NotificationCenter.default.removeObserver(routeObserver) }
+        if let resetObserver { NotificationCenter.default.removeObserver(resetObserver) }
         activate(forceCategory: true)
 
         interruptionObserver = NotificationCenter.default.addObserver(
@@ -30,8 +39,8 @@ final class AudioSessionManager {
                       let type = AVAudioSession.InterruptionType(rawValue: typeRaw) else { return }
                 switch type {
                 case .began:
-                    self.wasPlayingBeforeInterruption = isPlaying()
-                    if self.wasPlayingBeforeInterruption {
+                    if isPlaying() {
+                        self.wasPlayingBeforeInterruption = true
                         pause()
                     }
                 case .ended:

@@ -69,8 +69,10 @@ extension YTMClient {
         switch preference {
         case .automatic:
             if let found = try? await timed() {
+                try Task.checkCancellation()
                 if preferTranslation, !found.hasTranslation, !found.isPredominantlyChinese {
                     for fetch in [netease, qqMusic] {
+                        try Task.checkCancellation()
                         if let bilingual = try? await fetch(), bilingual.isSynced, bilingual.hasTranslation {
                             return bilingual
                         }
@@ -78,6 +80,7 @@ extension YTMClient {
                 }
                 return found
             }
+            try Task.checkCancellation()
             return try await firstSyncedOrPlain(
                 external: [netease, qqMusic, lrclib],
                 timedFallback: nil,
@@ -107,6 +110,7 @@ extension YTMClient {
             )
         case .youTubeMusic:
             if let found = try? await timed() { return found }
+            try Task.checkCancellation()
             return try await plain()
         }
     }
@@ -122,15 +126,19 @@ extension YTMClient {
     ) async throws -> Lyrics? {
         var firstExternalPlain: Lyrics?
         for fetch in external {
+            try Task.checkCancellation()
             if let found = try? await fetch() {
                 if found.isSynced { return found }
                 if firstExternalPlain == nil { firstExternalPlain = found }
             }
         }
+        try Task.checkCancellation()
         if let timedFallback, let found = try? await timedFallback() { return found }
+        try Task.checkCancellation()
         if !preferPlainOverExternalPlain, let firstExternalPlain { return firstExternalPlain }
         var plainFound: Lyrics?, failure: (any Error)?
         do { plainFound = try await plain() } catch { failure = error }
+        try Task.checkCancellation()
         if let any = plainFound ?? firstExternalPlain { return any }
         if let failure { throw failure }
         return nil

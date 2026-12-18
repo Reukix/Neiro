@@ -62,7 +62,11 @@ struct UpcomingList: View {
                             .focusEffectDisabled()
                             .songDrag(queued: item.id) { [Track(item)] }
                             .contextMenu {
-                                Button("Remove from Queue", role: .destructive) { player.remove(atOffsets: [i]) }
+                                Button("Remove from Queue", role: .destructive) {
+                                    if let liveIndex = player.queue.firstIndex(where: { $0.id == item.id }) {
+                                        player.remove(atOffsets: [liveIndex])
+                                    }
+                                }
                                 Divider()
                                 SongMenu(track: Track(item), showsAddToQueue: false, showsRating: false)
                             }

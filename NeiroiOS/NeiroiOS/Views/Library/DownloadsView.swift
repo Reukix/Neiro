@@ -4,26 +4,61 @@ import YTMKit
 /// Offline downloaded tracks library with Play/Shuffle, live download progress, search filter,
 /// and storage management. Available even when offline or signed out.
 struct DownloadsView: View {
+    private enum SortOption: String, CaseIterable {
+        case recent
+        case title
+        case artist
+        case size
+
+        var label: String {
+            switch self {
+            case .recent: String(localized: "Recently Downloaded")
+            case .title: String(localized: "Title")
+            case .artist: String(localized: "Artist")
+            case .size: String(localized: "File Size")
+            }
+        }
+    }
+
     @Environment(DownloadStore.self) private var downloads
     @Environment(PlayerEngine.self) private var player
     @Environment(ThemeStore.self) private var theme
 
     @State private var searchQuery = ""
+    @State private var sortOption: SortOption = .recent
     @State private var showClearConfirm = false
 
     private var filteredDownloads: [DownloadedTrack] {
         let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return downloads.downloads }
-        return downloads.downloads.filter {
-            $0.item.title.localizedCaseInsensitiveContains(q)
-                || $0.item.artist.localizedCaseInsensitiveContains(q)
-                || ($0.item.album?.localizedCaseInsensitiveContains(q) ?? false)
+        let base: [DownloadedTrack]
+        if q.isEmpty {
+            base = downloads.downloads
+        } else {
+            base = downloads.downloads.filter {
+                $0.item.title.localizedCaseInsensitiveContains(q)
+                    || $0.item.artist.localizedCaseInsensitiveContains(q)
+                    || ($0.item.album?.localizedCaseInsensitiveContains(q) ?? false)
+            }
+        }
+        switch sortOption {
+        case .recent:
+            return base
+        case .title:
+            return base.sorted { $0.item.title.localizedCaseInsensitiveCompare($1.item.title) == .orderedAscending }
+        case .artist:
+            return base.sorted {
+                let cmp = $0.item.artist.localizedCaseInsensitiveCompare($1.item.artist)
+                if cmp != .orderedSame { return cmp == .orderedAscending }
+                return $0.item.title.localizedCaseInsensitiveCompare($1.item.title) == .orderedAscending
+            }
+        case .size:
+            return base.sorted { $0.fileSize > $1.fileSize }
         }
     }
 
     var body: some View {
         Group {
-            if downloads.downloads.isEmpty && downloads.activeProgress.isEmpty {
+            if downloads.downloads.isEmpty && downloads.activeProgress.isEmpty && downloads.failedMessages.isEmpty {
                 ContentUnavailableView(
                     "No Downloaded Songs",
                     systemImage: "arrow.down.circle",
@@ -35,9 +70,23 @@ struct DownloadsView: View {
                         Section("Downloading") {
                             ForEach(Array(downloads.activeProgress.keys.sorted()), id: \.self) { videoID in
                                 let progress = downloads.activeProgress[videoID] ?? 0
+                                let activeItem = downloads.activeItems[videoID]
                                 HStack(spacing: 12) {
-                                    ProgressView(value: progress)
-                                        .tint(theme.accent)
+                                    ArtworkView(url: activeItem?.smallArtworkURL ?? activeItem?.artworkURL, cornerRadius: 6)
+                                        .frame(width: 40, height: 40)
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(activeItem?.title ?? videoID)
+                                            .font(.subheadline.weight(.medium))
+                                            .lineLimit(1)
+                                        if let artist = activeItem?.artist, !artist.isEmpty {
+                                            Text(artist)
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                                .lineLimit(1)
+                                        }
+                                        ProgressView(value: progress)
+                                            .tint(theme.accent)
+                                    }
                                     Text("\(Int((progress * 100).rounded()))%")
                                         .font(.caption.monospacedDigit())
                                         .foregroundStyle(.secondary)
@@ -49,6 +98,43 @@ struct DownloadsView: View {
                                             .foregroundStyle(.secondary)
                                     }
                                     .buttonStyle(.plain)
+                                    .accessibilityLabel("Cancel")
+                                }
+                            }
+                        }
+                    }
+
+                    if !downloads.failedMessages.isEmpty {
+                        Section("Failed Downloads") {
+                            ForEach(Array(downloads.failedMessages.keys.sorted()), id: \.self) { videoID in
+                                let message = downloads.failedMessages[videoID] ?? ""
+                                let failedItem = downloads.failedItems[videoID]
+                                HStack(spacing: 12) {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(failedItem?.title ?? videoID)
+                                            .font(.subheadline.weight(.medium))
+                                            .lineLimit(1)
+                                        Text(message)
+                                            .font(.caption)
+                                            .foregroundStyle(.red)
+                                            .lineLimit(2)
+                                    }
+                                    Spacer(minLength: 8)
+                                    if failedItem != nil {
+                                        Button("Retry") {
+                                            downloads.retryDownload(videoID)
+                                        }
+                                        .buttonStyle(.bordered)
+                                        .controlSize(.small)
+                                    }
+                                    Button {
+                                        downloads.dismissFailed(videoID)
+                                    } label: {
+                                        Image(systemName: "xmark.circle.fill")
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel("Dismiss")
                                 }
                             }
                         }
@@ -68,7 +154,7 @@ struct DownloadsView: View {
                                 .buttonStyle(.borderedProminent)
 
                                 Button {
-                                    player.play(filteredDownloads.map(\.item).shuffled(), startingAt: 0)
+                                    player.playShuffled(filteredDownloads.map(\.item))
                                 } label: {
                                     Label("Shuffle", systemImage: "shuffle")
                                         .fontWeight(.semibold)
@@ -148,6 +234,25 @@ struct DownloadsView: View {
         .searchable(text: $searchQuery, prompt: "Filter downloads")
         .toolbar {
             if !downloads.downloads.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        ForEach(SortOption.allCases, id: \.self) { option in
+                            Button {
+                                sortOption = option
+                            } label: {
+                                if sortOption == option {
+                                    Label(option.label, systemImage: "checkmark")
+                                } else {
+                                    Text(option.label)
+                                }
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "arrow.up.arrow.down")
+                    }
+                    .accessibilityLabel("Sort")
+                }
+
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(role: .destructive) {
                         showClearConfirm = true

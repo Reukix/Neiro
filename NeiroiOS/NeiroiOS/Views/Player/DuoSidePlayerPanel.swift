@@ -125,6 +125,7 @@ struct DuoSidePlayerPanel: View {
                     .strokeBorder(.white.opacity(0.14), lineWidth: 0.75)
             )
             .shadow(color: .black.opacity(0.24), radius: 18, y: 6)
+            .environment(\.colorScheme, .dark)
         }
     }
 

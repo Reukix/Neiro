@@ -18,8 +18,10 @@ struct SearchTabView: View {
     @State private var continuation: String?
     @State private var isSearching = false
     @State private var isLoadingMore = false
+    @State private var loadMoreFailed = false
     @State private var errorMessage: String?
     @State private var suggestTask: Task<Void, Never>?
+    @State private var searchTask: Task<Void, Never>?
 
     var body: some View {
         Group {
@@ -37,13 +39,22 @@ struct SearchTabView: View {
         .onChange(of: query) { _, newValue in
             let trimmed = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
             if trimmed.isEmpty {
+                searchTask?.cancel()
+                searchTask = nil
                 submittedQuery = ""
                 results = nil
+                extraItems = []
+                continuation = nil
+                isSearching = false
+                loadMoreFailed = false
                 suggestions = nil
                 suggestTask?.cancel()
                 return
             }
             if trimmed != submittedQuery {
+                searchTask?.cancel()
+                searchTask = nil
+                isSearching = false
                 submittedQuery = ""
                 scheduleSuggestions(for: trimmed)
             }
@@ -135,6 +146,11 @@ struct SearchTabView: View {
                         .buttonStyle(.borderedProminent)
                 }
             } else if let results {
+                let combinedTracks: [Track] = results.sections.flatMap(\.items).compactMap {
+                    if case .track(let t) = $0 { t } else { nil }
+                } + extraItems.compactMap {
+                    if case .track(let t) = $0 { t } else { nil }
+                }
                 List {
                     if let topResult = results.topResult {
                         Section("Top Result") {
@@ -144,14 +160,15 @@ struct SearchTabView: View {
 
                     ForEach(results.sections) { section in
                         Section(section.title ?? "") {
-                            let tracks = section.items.compactMap { if case .track(let t) = $0 { t } else { nil } }
+                            let sectionTracks = section.items.compactMap { if case .track(let t) = $0 { t } else { nil } }
+                            let playbackPool = (filter == .songs || filter == .videos) ? combinedTracks : sectionTracks
                             ForEach(Array(section.items.enumerated()), id: \.offset) { _, item in
                                 if case .track(let track) = item {
                                     TrackRowView(
                                         track: track,
                                         onPlay: {
-                                            if let idx = tracks.firstIndex(of: track) {
-                                                player.play(tracks, startingAt: idx)
+                                            if let idx = playbackPool.firstIndex(of: track) {
+                                                player.play(playbackPool, startingAt: idx)
                                             } else {
                                                 player.play(track)
                                             }
@@ -168,16 +185,38 @@ struct SearchTabView: View {
                     if !extraItems.isEmpty {
                         Section {
                             ForEach(Array(extraItems.enumerated()), id: \.offset) { _, item in
-                                searchItemRow(item)
+                                if case .track(let track) = item {
+                                    TrackRowView(
+                                        track: track,
+                                        onPlay: {
+                                            if let idx = combinedTracks.firstIndex(of: track) {
+                                                player.play(combinedTracks, startingAt: idx)
+                                            } else {
+                                                player.play(track)
+                                            }
+                                        },
+                                        onNavigate: onNavigate
+                                    )
+                                } else {
+                                    searchItemRow(item)
+                                }
                             }
                         }
                     }
 
-                    if continuation != nil {
+                    if let token = continuation {
                         HStack {
                             Spacer()
-                            ProgressView()
-                                .task { await loadMore() }
+                            if loadMoreFailed {
+                                Button("Retry") {
+                                    loadMoreFailed = false
+                                    Task { await loadMore() }
+                                }
+                                .buttonStyle(.bordered)
+                            } else {
+                                ProgressView()
+                                    .task(id: token) { await loadMore() }
+                            }
                             Spacer()
                         }
                         .listRowSeparator(.hidden)
@@ -292,35 +331,46 @@ struct SearchTabView: View {
     private func runSearch(_ rawQuery: String, filter: SearchFilter?) {
         let trimmed = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
+        searchTask?.cancel()
         submittedQuery = trimmed
         coordinator.recordSearch(trimmed)
         isSearching = true
+        loadMoreFailed = false
         errorMessage = nil
         results = nil
         extraItems = []
         continuation = nil
 
-        Task {
+        searchTask = Task {
             do {
                 let fetched = try await ytm.search(trimmed, filter: filter)
+                guard !Task.isCancelled, submittedQuery == trimmed, self.filter == filter else { return }
                 results = fetched
                 continuation = fetched.continuation
+                isSearching = false
             } catch {
+                guard !Task.isCancelled, submittedQuery == trimmed, self.filter == filter else { return }
                 errorMessage = error.localizedDescription
+                isSearching = false
             }
-            isSearching = false
         }
     }
 
     private func loadMore() async {
         guard !isLoadingMore, let token = continuation else { return }
+        let activeQuery = submittedQuery
+        let activeFilter = filter
         isLoadingMore = true
         defer { isLoadingMore = false }
-        if let more = try? await ytm.search(continuation: token) {
+        do {
+            let more = try await ytm.search(continuation: token)
+            guard !Task.isCancelled, submittedQuery == activeQuery, filter == activeFilter else { return }
             extraItems.append(contentsOf: more.sections.flatMap(\.items))
             continuation = more.continuation
-        } else {
-            continuation = nil
+            loadMoreFailed = false
+        } catch {
+            guard !Task.isCancelled, submittedQuery == activeQuery, filter == activeFilter else { return }
+            loadMoreFailed = true
         }
     }
 

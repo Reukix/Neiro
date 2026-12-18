@@ -13,10 +13,16 @@ final class LyricsStore {
     let ytm: YTMClient
 
     var preference: LyricsPreference {
-        didSet { UserDefaults.standard.set(preference.rawValue, forKey: Self.sourceKey) }
+        didSet {
+            UserDefaults.standard.set(preference.rawValue, forKey: Self.sourceKey)
+            if oldValue != preference { onPreferencesChanged?() }
+        }
     }
     var showTranslation: Bool {
-        didSet { UserDefaults.standard.set(showTranslation, forKey: Self.translationKey) }
+        didSet {
+            UserDefaults.standard.set(showTranslation, forKey: Self.translationKey)
+            if oldValue != showTranslation { onPreferencesChanged?() }
+        }
     }
     var showLiveLyricsInNowPlaying: Bool {
         didSet {
@@ -32,6 +38,7 @@ final class LyricsStore {
     }
 
     @ObservationIgnored var onLyricsChanged: (() -> Void)?
+    @ObservationIgnored var onPreferencesChanged: (() -> Void)?
 
     private(set) var videoID: String?
     private(set) var lyrics: Lyrics?
@@ -59,9 +66,10 @@ final class LyricsStore {
     }
 
     /// Returns the active synced lyric line for Dynamic Island & Lock Screen Now Playing, or `nil`
-    /// when disabled, unsynced, before the first line, or during an instrumental pause.
-    func activeLyricLine(at position: TimeInterval) -> String? {
+    /// when disabled, unsynced, belonging to a different song, before the first line, or during an instrumental pause.
+    func activeLyricLine(at position: TimeInterval, forVideoID currentVideoID: String? = nil) -> String? {
         guard showLiveLyricsInNowPlaying,
+              currentVideoID == nil || videoID == currentVideoID,
               let lyrics, lyrics.isSynced,
               let index = lyrics.line(at: position + offset),
               lyrics.lines.indices.contains(index) else { return nil }
@@ -83,26 +91,24 @@ final class LyricsStore {
         }
         let targetID = song.videoID
         let key = LyricsCache.key(videoID: targetID, preference: preference, preferTranslation: showTranslation)
-        if videoID == targetID && loadedKey == key && !isLoading {
+        if videoID == targetID && loadedKey == key {
+            if isLoading, let existing = loadTask {
+                await existing.value
+            }
             return
         }
 
         loadTask?.cancel()
+        let previousHadLyrics = lyrics != nil
         videoID = targetID
         offset = offsetStore.offset(for: targetID)
         loadedKey = key
         errorMessage = nil
-
-        if let cached = await cache.get(key: key) {
-            guard videoID == targetID, loadedKey == key else { return }
-            lyrics = cached
-            isLoading = false
-            onLyricsChanged?()
-            return
-        }
-
         lyrics = nil
         isLoading = true
+        if previousHadLyrics {
+            onLyricsChanged?()
+        }
 
         let duration = song.duration ?? (liveDuration.flatMap { $0 > 0 ? $0 : nil })
         let pref = preference
@@ -110,6 +116,15 @@ final class LyricsStore {
 
         let task = Task { [weak self] in
             guard let self else { return }
+            if let cached = await cache.get(key: key) {
+                guard !Task.isCancelled, self.videoID == targetID, self.loadedKey == key else { return }
+                self.lyrics = cached
+                self.isLoading = false
+                self.onLyricsChanged?()
+                return
+            }
+
+            guard !Task.isCancelled, self.videoID == targetID, self.loadedKey == key else { return }
             do {
                 let fetched = try await ytm.lyrics(
                     browseID: { [ytm] in
@@ -125,13 +140,17 @@ final class LyricsStore {
                     preferring: pref,
                     preferTranslation: wantTrans
                 )
+                guard !Task.isCancelled else { return }
                 await cache.set(fetched, for: key)
                 guard !Task.isCancelled, self.videoID == targetID, self.loadedKey == key else { return }
                 self.lyrics = fetched
                 self.isLoading = false
                 self.onLyricsChanged?()
+            } catch is CancellationError {
+                return
             } catch {
                 guard !Task.isCancelled, self.videoID == targetID, self.loadedKey == key else { return }
+                self.loadedKey = nil
                 self.errorMessage = error.localizedDescription
                 self.isLoading = false
             }
@@ -150,7 +169,7 @@ final class LyricsStore {
             try? await Task.sleep(for: .milliseconds(1500))
             guard !Task.isCancelled else { return }
             if await cache.get(key: key) != nil { return }
-            if let fetched = try? await ytm.lyrics(
+            guard let fetched = try? await ytm.lyrics(
                 browseID: { try? await ytm.watchNext(videoID: song.videoID).lyricsID },
                 title: song.title,
                 artist: song.artist,
@@ -158,9 +177,8 @@ final class LyricsStore {
                 duration: song.duration,
                 preferring: pref,
                 preferTranslation: wantTrans
-            ) {
-                await cache.set(fetched, for: key)
-            }
+            ), !Task.isCancelled else { return }
+            await cache.set(fetched, for: key)
         }
     }
 
@@ -173,7 +191,8 @@ final class LyricsStore {
         relatedTask = Task { [weak self] in
             guard let self else { return }
             if let radio = try? await ytm.radio(videoID: videoID), !Task.isCancelled {
-                relatedTracks = Array(radio.tracks.filter { $0.videoID != videoID }.prefix(20))
+                var seen = Set<String>([videoID])
+                relatedTracks = Array(radio.tracks.filter { seen.insert($0.videoID).inserted }.prefix(20))
             }
         }
     }

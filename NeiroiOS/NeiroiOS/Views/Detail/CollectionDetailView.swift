@@ -4,6 +4,22 @@ import YTMKit
 /// Album or playlist detail view with a Telegram-style Dynamic Island merging cover header,
 /// Play/Shuffle actions, pagination, and track rows.
 struct CollectionDetailView: View {
+    private enum LocalSort: String, CaseIterable {
+        case `default`
+        case title
+        case artist
+        case duration
+
+        var label: String {
+            switch self {
+            case .default: String(localized: "Default")
+            case .title: String(localized: "Title")
+            case .artist: String(localized: "Artist")
+            case .duration: String(localized: "Duration")
+            }
+        }
+    }
+
     let ytm: YTMClient
     let browseID: String
     let initialTitle: String?
@@ -20,12 +36,37 @@ struct CollectionDetailView: View {
     @State private var continuation: String?
     @State private var isLoading = true
     @State private var isLoadingMore = false
+    @State private var isSorting = false
+    @State private var localSort: LocalSort = .default
     @State private var errorMessage: String?
+    @State private var sortError: String?
+    @State private var actionError: String?
     @State private var headerState = ScrollHeaderState()
     @State private var containerSize: CGSize = CGSize(width: 393, height: 844)
     @State private var showEditPlaylist = false
+    @State private var isPreparingEdit = false
     @State private var editedTitle: String?
     @State private var editedDescription: String?
+
+    private var displayedTracks: [Track] {
+        guard page?.sorts.isEmpty != false, page?.isAlbum == false else { return tracks }
+        switch localSort {
+        case .default:
+            return tracks
+        case .title:
+            return tracks.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+        case .artist:
+            return tracks.sorted {
+                let a = $0.artists.map(\.name).joined(separator: ", ")
+                let b = $1.artists.map(\.name).joined(separator: ", ")
+                let cmp = a.localizedCaseInsensitiveCompare(b)
+                if cmp != .orderedSame { return cmp == .orderedAscending }
+                return $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending
+            }
+        case .duration:
+            return tracks.sorted { ($0.duration ?? 0) < ($1.duration ?? 0) }
+        }
+    }
 
     private var isWide: Bool {
         DuoLayout.isWide(width: containerSize.width, horizontalSizeClass: horizontalSizeClass)
@@ -70,11 +111,52 @@ struct CollectionDetailView: View {
                 )
             }
             if let page {
+                if !page.sorts.isEmpty || (!page.isAlbum && !tracks.isEmpty) {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Menu {
+                            if !page.sorts.isEmpty {
+                                ForEach(page.sorts, id: \.self) { option in
+                                    Button {
+                                        Task { await applyPlaylistSort(option) }
+                                    } label: {
+                                        if option.isSelected {
+                                            Label(option.title, systemImage: "checkmark")
+                                        } else {
+                                            Text(option.title)
+                                        }
+                                    }
+                                    .disabled(isSorting)
+                                }
+                            } else {
+                                ForEach(LocalSort.allCases, id: \.self) { option in
+                                    Button {
+                                        localSort = option
+                                    } label: {
+                                        if localSort == option {
+                                            Label(option.label, systemImage: "checkmark")
+                                        } else {
+                                            Text(option.label)
+                                        }
+                                    }
+                                }
+                            }
+                        } label: {
+                            if isSorting {
+                                ProgressView()
+                                    .controlSize(.small)
+                            } else {
+                                Image(systemName: "arrow.up.arrow.down")
+                            }
+                        }
+                        .accessibilityLabel("Sort")
+                    }
+                }
+
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
-                        if !tracks.isEmpty {
+                        if !displayedTracks.isEmpty {
                             Button {
-                                downloads.downloadAll(tracks)
+                                downloads.downloadAll(displayedTracks)
                             } label: {
                                 Label("Download All", systemImage: "arrow.down.circle")
                             }
@@ -82,10 +164,11 @@ struct CollectionDetailView: View {
 
                         if page.isEditable {
                             Button {
-                                showEditPlaylist = true
+                                Task { await openEditPlaylist() }
                             } label: {
                                 Label("Edit Playlist", systemImage: "pencil")
                             }
+                            .disabled(isPreparingEdit)
                         }
                     } label: {
                         Image(systemName: "ellipsis.circle")
@@ -94,6 +177,16 @@ struct CollectionDetailView: View {
                 }
             }
         }
+        .alert("Sort", isPresented: Binding(get: { sortError != nil }, set: { if !$0 { sortError = nil } })) {
+            Button("OK", role: .cancel) { sortError = nil }
+        } message: {
+            Text(sortError ?? "")
+        }
+        .alert("Couldn't Load", isPresented: Binding(get: { actionError != nil }, set: { if !$0 { actionError = nil } })) {
+            Button("OK", role: .cancel) { actionError = nil }
+        } message: {
+            Text(actionError ?? "")
+        }
         .sheet(isPresented: $showEditPlaylist) {
             if let page {
                 PlaylistEditSheet(
@@ -101,11 +194,14 @@ struct CollectionDetailView: View {
                     ytm: ytm,
                     initialTitle: editedTitle ?? page.title,
                     initialDescription: editedDescription ?? page.description ?? "",
+                    initialPrivacy: page.privacy,
                     initialTracks: tracks,
+                    sorts: page.sorts,
                     onSaved: { newTitle, newDesc, reordered in
                         editedTitle = newTitle
                         editedDescription = newDesc
                         tracks = reordered
+                        Task { await load() }
                     },
                     onDeleted: {
                         dismiss()
@@ -114,7 +210,14 @@ struct CollectionDetailView: View {
                 .tint(theme.accent)
             }
         }
-        .task {
+        .task(id: browseID) {
+            page = nil
+            tracks = []
+            continuation = nil
+            editedTitle = nil
+            editedDescription = nil
+            localSort = .default
+            errorMessage = nil
             await load()
         }
     }
@@ -148,31 +251,33 @@ struct CollectionDetailView: View {
                             .padding(.bottom, 18)
                     }
 
-                    ForEach(Array(tracks.enumerated()), id: \.offset) { idx, track in
+                    let activeTracks = displayedTracks
+                    let rows = Self.numberedRows(activeTracks)
+                    ForEach(rows) { row in
                         VStack(spacing: 0) {
                             TrackRowView(
-                                track: track,
-                                index: page.isAlbum ? idx : nil,
-                                onPlay: { player.play(tracks, startingAt: idx) },
+                                track: row.track,
+                                index: page.isAlbum ? row.index : nil,
+                                onPlay: { player.play(activeTracks, startingAt: row.index) },
                                 onNavigate: onNavigate,
                                 onRemoveFromPlaylist: page.isEditable ? {
-                                    Task { await removeTrack(track) }
+                                    Task { await removeTrack(row.track) }
                                 } : nil
                             )
                             .padding(.horizontal, hPad)
                             .padding(.vertical, 8)
 
-                            if idx + 1 < tracks.count {
+                            if row.index + 1 < activeTracks.count {
                                 Divider()
                                     .padding(.leading, hPad + (page.isAlbum ? 36 : 60))
                             }
                         }
                     }
 
-                    if continuation != nil {
+                    if let token = continuation {
                         ProgressView()
                             .padding(.vertical, 20)
-                            .task { await loadMore() }
+                            .task(id: token) { await loadMore() }
                     }
                 }
                 .padding(.bottom, player.current != nil ? 96 : 28)
@@ -247,7 +352,7 @@ struct CollectionDetailView: View {
 
                 HStack(spacing: 12) {
                     Button {
-                        player.play(tracks, startingAt: 0)
+                        player.play(displayedTracks, startingAt: 0)
                     } label: {
                         Label("Play", systemImage: "play.fill")
                             .fontWeight(.semibold)
@@ -255,10 +360,10 @@ struct CollectionDetailView: View {
                             .padding(.vertical, 7)
                     }
                     .buttonStyle(.borderedProminent)
-                    .disabled(tracks.isEmpty)
+                    .disabled(displayedTracks.isEmpty)
 
                     Button {
-                        player.playShuffled(tracks)
+                        player.playShuffled(displayedTracks)
                     } label: {
                         Label("Shuffle", systemImage: "shuffle")
                             .fontWeight(.semibold)
@@ -266,7 +371,7 @@ struct CollectionDetailView: View {
                             .padding(.vertical, 7)
                     }
                     .buttonStyle(.bordered)
-                    .disabled(tracks.isEmpty)
+                    .disabled(displayedTracks.isEmpty)
                 }
                 .padding(.top, 4)
             }
@@ -323,7 +428,7 @@ struct CollectionDetailView: View {
 
             HStack(spacing: 12) {
                 Button {
-                    player.play(tracks, startingAt: 0)
+                    player.play(displayedTracks, startingAt: 0)
                 } label: {
                     Label("Play", systemImage: "play.fill")
                         .fontWeight(.semibold)
@@ -331,10 +436,10 @@ struct CollectionDetailView: View {
                         .padding(.vertical, 7)
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(tracks.isEmpty)
+                .disabled(displayedTracks.isEmpty)
 
                 Button {
-                    player.playShuffled(tracks)
+                    player.playShuffled(displayedTracks)
                 } label: {
                     Label("Shuffle", systemImage: "shuffle")
                         .fontWeight(.semibold)
@@ -342,7 +447,7 @@ struct CollectionDetailView: View {
                         .padding(.vertical, 7)
                 }
                 .buttonStyle(.bordered)
-                .disabled(tracks.isEmpty)
+                .disabled(displayedTracks.isEmpty)
             }
         }
         .frame(maxWidth: .infinity)
@@ -353,10 +458,12 @@ struct CollectionDetailView: View {
         errorMessage = nil
         do {
             let fetched = try await ytm.collection(browseID)
+            guard !Task.isCancelled else { return }
             page = fetched
             tracks = fetched.tracks
             continuation = fetched.continuation
         } catch {
+            guard !Task.isCancelled else { return }
             errorMessage = error.localizedDescription
         }
         isLoading = false
@@ -367,6 +474,7 @@ struct CollectionDetailView: View {
         isLoadingMore = true
         defer { isLoadingMore = false }
         if let more = try? await ytm.collection(continuation: token) {
+            guard !Task.isCancelled else { return }
             tracks.append(contentsOf: more.tracks)
             continuation = more.continuation
         } else {
@@ -376,9 +484,60 @@ struct CollectionDetailView: View {
 
     private func removeTrack(_ track: Track) async {
         do {
-            try await ytm.removeFromPlaylist(browseID, videoID: track.videoID)
-            tracks.removeAll { $0.videoID == track.videoID }
-        } catch {}
+            try await ytm.removePlaylistEntries(browseID, [track])
+            if let sid = track.setVideoID {
+                tracks.removeAll { $0.setVideoID == sid }
+            } else {
+                tracks.removeAll { $0.videoID == track.videoID }
+            }
+        } catch {
+            actionError = error.localizedDescription
+        }
+    }
+
+    private func applyPlaylistSort(_ option: PlaylistSort) async {
+        guard !option.isSelected, !isSorting else { return }
+        isSorting = true
+        defer { isSorting = false }
+        do {
+            try await ytm.sortPlaylist(option)
+            await load()
+        } catch {
+            sortError = error.localizedDescription
+        }
+    }
+
+    private func openEditPlaylist() async {
+        guard !isPreparingEdit else { return }
+        isPreparingEdit = true
+        defer { isPreparingEdit = false }
+        // Wait if scroll pagination is already in flight, then load remaining pages so
+        // drag-reordering operates on the full playlist.
+        var pages = 0
+        while continuation != nil, pages < 50 {
+            if isLoadingMore {
+                try? await Task.sleep(for: .milliseconds(50))
+                continue
+            }
+            pages += 1
+            await loadMore()
+        }
+        showEditPlaylist = true
+    }
+
+    private struct TrackRowEntry: Identifiable {
+        let id: String
+        let index: Int
+        let track: Track
+    }
+
+    private static func numberedRows(_ tracks: [Track]) -> [TrackRowEntry] {
+        var seen = Set<String>()
+        return tracks.enumerated().map { idx, track in
+            let base = track.setVideoID ?? track.videoID
+            let id = seen.insert(base).inserted ? base : "\(base)#\(idx)"
+            return TrackRowEntry(id: id, index: idx, track: track)
+        }
     }
 }
 

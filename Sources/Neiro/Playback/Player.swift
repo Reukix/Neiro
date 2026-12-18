@@ -46,7 +46,13 @@ final class Player {
     let recent = RecentlyPlayed()
     var settings = CrossfadeSettings.saved { didSet { settings.save() } }
     var sound = SoundSettings.saved { didSet { sound.save(); applySound() } }
-    var repeatAll = false
+    var repeatMode: RepeatMode = .off {
+        didSet {
+            guard repeatMode != oldValue else { return }
+            if repeatMode == .off { topUp() }
+            if fade == nil, ready?.index != nextIndex() { prepareNext() }
+        }
+    }
     /// Shuffle reorders what's after the current song; turning it off puts the original order back.
     var isShuffled = false { didSet { if isShuffled != oldValue { reshuffle() } } }
     var volume: Float = 1 { didSet { applyGains() } }
@@ -84,6 +90,10 @@ final class Player {
     @ObservationIgnored private var gains: [Float] = [1, 0]
     /// Each deck's song's `loudnessDb`, for Match loudness: a loud song is turned down on its own deck.
     @ObservationIgnored private var loudness: [Double?] = [nil, nil]
+    /// Each deck's expected duration from metadata (to guard against fragmented MP4 double-duration).
+    @ObservationIgnored private var expectedDuration: [Double?] = [nil, nil]
+    /// Each deck's signed URL expiry, so Repeat One re-resolves before an expired URL fails.
+    @ObservationIgnored private var expiresAt: [Date?] = [nil, nil]
     /// Smart crossfade: where each deck's song really ends, once it's known, and the looks that find out.
     @ObservationIgnored private var musicEnds: [Double?] = [nil, nil]
     @ObservationIgnored private var edgeTasks: [[Task<Void, Never>]] = [[], []]
@@ -132,6 +142,22 @@ extension Player {
         self.source = source
         queue = items
         unshuffled = items
+        guard items.indices.contains(index) else {
+            restored = false
+            generation += 1
+            cancelFade()
+            preparing?.cancel()
+            ready = nil
+            for n in decks.indices { clear(deck: n) }
+            self.index = nil
+            position = 0
+            duration = 0
+            seeking = 0
+            lastError = nil
+            isPlaying = false
+            publishNowPlaying()
+            return
+        }
         start(index, at: seconds)
         if isShuffled { reshuffle() }
     }
@@ -201,13 +227,21 @@ extension Player {
     func seek(to seconds: Double) {
         guard !isLive else { return }
         if fade != nil { finishFade() }
-        // Exact: by default AVFoundation lands on the playlist segment's start, up to 10 s early.
-        seeking += 1
-        decks[active].seek(to: CMTime(seconds: seconds, preferredTimescale: 600),
-                           toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
-            Task { @MainActor in self?.seeking -= 1 }   // superseded or done, either way over
-        }
         position = seconds
+        if let item = decks[active].currentItem {
+            // Exact: by default AVFoundation lands on the playlist segment's start, up to 10 s early.
+            let targetItem = ObjectIdentifier(item)
+            seeking += 1
+            decks[active].seek(to: CMTime(seconds: seconds, preferredTimescale: 600),
+                               toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+                Task { @MainActor in
+                    guard let self else { return }
+                    if self.decks[self.active].currentItem.map(ObjectIdentifier.init) == targetItem {
+                        self.seeking = max(0, self.seeking - 1)
+                    }
+                }
+            }
+        }
         publishNowPlaying()
     }
 
@@ -228,6 +262,7 @@ extension Player {
         cancelFade()
         preparing?.cancel()
         ready = nil
+        seeking = 0
         for n in decks.indices { clear(deck: n) }
         index = i
         position = seconds
@@ -245,7 +280,7 @@ extension Player {
                 let stream = try await self.resolve(videoID)
                 guard gen == self.generation else { return }
                 devLog(String(format: "resolved in %.2fs: ", Date.now.timeIntervalSince(asked)) + stream.summary)
-                self.load(stream, on: deck)
+                self.load(stream, on: deck, fallbackDuration: self.queue.indices.contains(i) ? self.queue[i].duration : nil)
                 if seconds > 0, !stream.isLive {   // there before it's heard
                     // Past the mark, it went into History when it got there last time.
                     if seconds >= min(30, self.duration / 2) { self.tracking[deck] = nil }
@@ -271,22 +306,33 @@ extension Player {
     private func tick(deck n: Int, at time: CMTime) {
         guard n == active, seeking == 0, let item = decks[n].currentItem else { return }
         position = time.seconds
-        reportIfDue(deck: n)
         if let askedAt, position > 0 {
             devLog(String(format: "playing after %.2fs", Date.now.timeIntervalSince(askedAt)))
             self.askedAt = nil
             if let was = OutputBuffer.lengthen() { devLog("audio cycle \(was) → \(OutputBuffer.frames) frames") }
         }
         let end = item.forwardPlaybackEndTime
-        let total = end.isNumeric ? end.seconds : item.duration.seconds
+        let total: Double
+        if end.isNumeric {
+            total = end.seconds
+        } else if !isLive,
+                  let expected = expectedDuration[n], expected > 10,
+                  item.duration.isNumeric, item.duration.seconds > expected * 1.35 {
+            // Guard against fragmented MP4 double-duration (moov + moof) causing minutes of silence at the end.
+            item.forwardPlaybackEndTime = CMTime(seconds: expected, preferredTimescale: 1000)
+            total = expected
+        } else {
+            total = item.duration.seconds
+        }
         if total.isFinite, total > 0, total != duration {
             duration = total
             publishNowPlaying()
         }
+        reportIfDue(deck: n)
         // Smart: the fade ends where the music does, not after a silent outro.
         let musicEnd = settings.start == .smart ? min(duration, musicEnds[n] ?? duration) : duration
         let left = (musicEnd - position) / Double(sound.speed)   // seconds, at this speed
-        guard fade == nil, isPlaying, let ready, let i = index, duration > 0 else { return }
+        guard fade == nil, isPlaying, repeatMode != .one, let ready, let i = index, duration > 0 else { return }
         let sameAlbum = sameAlbum(i, ready.index)
         // Whether AirPlay rules the fade out (`fadeSettings` asks each deck) only once one could start.
         guard let length = Crossfade.length(reason: .natural, settings: settings, sameAlbum: sameAlbum),
@@ -297,6 +343,14 @@ extension Player {
 
     private func itemEnded(_ item: ObjectIdentifier) {
         guard let current = decks[active].currentItem, ObjectIdentifier(current) == item, fade == nil else { return }
+        trackEnded()
+    }
+
+    func trackEnded() {
+        if repeatMode == .one, let i = index {
+            replayCurrent(at: i)
+            return
+        }
         if let ready {
             cut(to: ready)   // gapless: the next song is already loaded
         } else if let n = nextIndex() {
@@ -308,9 +362,32 @@ extension Player {
         }
     }
 
+    private func replayCurrent(at i: Int) {
+        if let expiry = expiresAt[active], expiry < .now.addingTimeInterval(60) {
+            return start(i)
+        }
+        guard let item = decks[active].currentItem, item.status == .readyToPlay else {
+            return start(i)
+        }
+        let targetItem = ObjectIdentifier(item)
+        seeking += 1
+        position = 0
+        decks[active].seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                if self.decks[self.active].currentItem.map(ObjectIdentifier.init) == targetItem {
+                    self.seeking = max(0, self.seeking - 1)
+                    if self.isPlaying { self.decks[self.active].play() }
+                }
+            }
+        }
+        publishNowPlaying()
+    }
+
     /// Loads the next song onto the idle deck, silent and paused.
     private func prepareNext() {
         topUp()
+        guard fade == nil else { return }
         preparing?.cancel()
         ready = nil
         guard let n = nextIndex() else { return }
@@ -319,7 +396,7 @@ extension Player {
         preparing = Task { [weak self] in
             guard let self, let stream = try? await self.resolve(videoID),
                   gen == self.generation, !Task.isCancelled else { return }
-            self.load(stream, on: deck)
+            self.load(stream, on: deck, fallbackDuration: self.queue.indices.contains(n) ? self.queue[n].duration : nil)
             self.setGains(deck: deck, to: 0)
             self.ready = (n, deck)
             devLog("next ready: \(self.queue[n].logged) (\(stream.summary))")
@@ -327,12 +404,13 @@ extension Player {
         }
     }
 
-    private func load(_ stream: ResolvedStream, on deck: Int) {
+    private func load(_ stream: ResolvedStream, on deck: Int, fallbackDuration: Double? = nil) {
         let item: AVPlayerItem
+        let realDuration = stream.duration ?? fallbackDuration
         if let url = OpusServer.shared.url(for: stream, deck: deck) {
             loaders[deck] = nil
             item = AVPlayerItem(url: url)
-        } else if let playlist = stream.playlist {
+        } else if stream.opusInitSegment == nil, let playlist = stream.playlist {
             let (asset, loader) = PlaylistLoader.asset(playing: playlist)
             loaders[deck] = loader
             item = AVPlayerItem(asset: asset)
@@ -342,11 +420,13 @@ extension Player {
             // YouTube's AAC files are fragmented MP4 whose header also states the full length, and
             // AVFoundation counts both: it reports twice the length and plays on past the end without
             // ever posting didPlayToEndTime. Stopping at the real length fixes both.
-            if !stream.isHLS, let seconds = stream.duration {
+            if !stream.isHLS, !stream.isLive, let seconds = realDuration, seconds > 0 {
                 item.forwardPlaybackEndTime = CMTime(seconds: seconds, preferredTimescale: 1000)
             }
         }
         loudness[deck] = stream.loudnessDb
+        expectedDuration[deck] = realDuration
+        expiresAt[deck] = stream.expiresAt
         live[deck] = stream.isLive
         if deck == active { isLive = stream.isLive }
         item.audioTimePitchAlgorithm = .spectral   // keeps the pitch at other speeds; the best for music
@@ -392,7 +472,10 @@ extension Player {
         active = target.deck
         index = target.index
         ready = nil
+        seeking = 0
         position = 0
+        duration = expectedDuration[target.deck] ?? queue[target.index].duration ?? 0
+        lastError = nil
         setGains(deck: target.deck, to: 1)
         if isPlaying { decks[target.deck].play() }
         publishNowPlaying()
@@ -418,6 +501,10 @@ extension Player {
                 if t >= 0.5, self.active == from {   // Now Playing switches at the midpoint
                     self.active = target.deck
                     self.index = target.index
+                    let currentSec = self.decks[target.deck].currentTime().seconds
+                    self.position = currentSec.isFinite && currentSec >= 0 ? currentSec : 0
+                    self.duration = self.expectedDuration[target.deck] ?? self.queue[target.index].duration ?? 0
+                    self.lastError = nil
                     self.publishNowPlaying()
                 }
                 if t >= 1 { return self.finishFade() }
@@ -435,6 +522,13 @@ extension Player {
         clear(deck: fade.fromDeck)
         active = fade.toDeck
         index = fade.to
+        seeking = 0
+        let currentSec = decks[fade.toDeck].currentTime().seconds
+        position = currentSec.isFinite && currentSec >= 0 ? currentSec : 0
+        if queue.indices.contains(fade.to) {
+            duration = expectedDuration[fade.toDeck] ?? queue[fade.to].duration ?? 0
+        }
+        lastError = nil
         setGains(deck: fade.toDeck, to: 1)
         publishNowPlaying()
         prepareNext()
@@ -461,7 +555,7 @@ extension Player {
     private func nextIndex() -> Int? {
         guard let i = index else { return nil }
         if i + 1 < queue.count { return i + 1 }
-        return repeatAll && !queue.isEmpty ? 0 : nil
+        return repeatMode == .all && !queue.isEmpty ? 0 : nil
     }
 
     /// Consecutive tracks of one album play gapless instead of crossfading.
@@ -493,6 +587,8 @@ extension Player {
     /// until a download that's slow to come lets go, which froze the app while a song was loading.
     private func clear(deck n: Int) {
         live[n] = false
+        expectedDuration[n] = nil
+        expiresAt[n] = nil
         if n == active { isLive = false }
         let old = ClearedDeck(player: decks[n], ticker: tickers[n], failure: failures[n])
         failures[n] = nil
@@ -530,7 +626,7 @@ extension Player {
             let stream = try? await self?.resolve(videoID)
             guard let self, gen == self.generation, !Task.isCancelled else { return }
             guard let stream else { return self.start(i) }   // start says why it won't play
-            self.load(stream, on: deck)
+            self.load(stream, on: deck, fallbackDuration: self.queue.indices.contains(i) ? self.queue[i].duration : nil)
             self.setGains(deck: deck, to: 0)
             if self.isPlaying { self.crossfade(to: (i, deck), length: length) } else { self.cut(to: (i, deck)) }
         }
@@ -576,13 +672,22 @@ extension Player {
     /// as Autoplay's: the next page of the radio it's on, or else the radio of the last song. A thin page
     /// (a DJ set's radio can start with three songs) brings the next ones too, as YouTube Music's does.
     func topUp() {
-        guard autoplay, !repeatAll, toppingUp == nil, let radio, let i = index, queue.count - i <= 2,
+        guard autoplay, repeatMode == .off, toppingUp == nil, let radio, let i = index, queue.count - i <= 2,
               let last = queue.last?.videoID else { return }
         let from = station.map(RadioFrom.more) ?? .song(last)
         guard from != toppedUpFrom else { return }
         toppedUpFrom = from
         toppingUp = Task { [weak self] in
-            var page = (try? await radio(from)) ?? RadioSongs(items: [], more: nil)
+            var page: RadioSongs
+            do {
+                page = try await radio(from)
+            } catch {
+                guard let self, !Task.isCancelled else { return }
+                self.toppingUp = nil
+                self.toppedUpFrom = nil
+                self.resumeAfterTopUp = false
+                return
+            }
             guard let self, !Task.isCancelled else { return }
             var queued = Set(self.queue.map(\.videoID))
             var more: [QueueItem] = []
@@ -604,12 +709,15 @@ extension Player {
                 case .more: "the radio's next page"
                 }
             }())
-            guard !more.isEmpty else { return }
+            guard !more.isEmpty else {
+                self.resumeAfterTopUp = false
+                return
+            }
             self.queue.append(contentsOf: more)
             if self.resumeAfterTopUp, let i = self.index {
                 self.resumeAfterTopUp = false
                 self.start(i + 1)
-            } else if self.ready == nil {
+            } else if self.fade == nil, self.ready?.index != self.nextIndex() {
                 self.prepareNext()
             }
         }
@@ -685,19 +793,23 @@ extension Player {
 
     /// Inserts songs right after the current one.
     func playNext(_ items: [QueueItem]) {
+        guard !items.isEmpty else { return }
+        if fade != nil { finishFade() }
         queue.insert(contentsOf: items, at: index.map { $0 + 1 } ?? 0)
         if index == nil { start(0) } else { prepareNext() }
     }
 
     /// Adds songs after the queued ones, ahead of any Autoplay added.
     func addToQueue(_ items: [QueueItem]) {
+        guard !items.isEmpty else { return }
+        if fade != nil { finishFade() }
         let after = (index ?? -1) + 1
         let at = queue[after...].firstIndex(where: \.isAutoplay) ?? queue.endIndex
         queue.insert(contentsOf: items, at: at)
         if index == nil {
             start(0)
-        } else if ready.map({ at <= $0.index }) ?? true {
-            prepareNext()   // the ready song moved, or there wasn't one
+        } else if ready?.index != nextIndex() || (ready.map { at <= $0.index } ?? true) {
+            prepareNext()   // the ready song moved, wrapped differently, or there wasn't one
         }
     }
 }

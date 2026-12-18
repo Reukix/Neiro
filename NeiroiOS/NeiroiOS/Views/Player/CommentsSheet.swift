@@ -20,7 +20,10 @@ struct CommentsSheet: View {
     @State private var continuation: String?
     @State private var isLoading = true
     @State private var isLoadingMore = false
+    @State private var loadMoreFailed = false
     @State private var errorMessage: String?
+    @State private var actionErrorMessage: String?
+    @State private var sortTask: Task<Void, Never>?
     @State private var newCommentText = ""
     @State private var isPosting = false
     @State private var expandedReplies: [String: [Comment]] = [:]
@@ -49,11 +52,19 @@ struct CommentsSheet: View {
                         ForEach(comments) { comment in
                             commentRow(comment)
                         }
-                        if continuation != nil {
+                        if let token = continuation {
                             HStack {
                                 Spacer()
-                                ProgressView()
-                                    .task { await loadMore() }
+                                if loadMoreFailed {
+                                    Button("Retry") {
+                                        loadMoreFailed = false
+                                        Task { await loadMore() }
+                                    }
+                                    .buttonStyle(.bordered)
+                                } else {
+                                    ProgressView()
+                                        .task(id: token) { await loadMore() }
+                                }
                                 Spacer()
                             }
                             .listRowSeparator(.hidden)
@@ -96,8 +107,15 @@ struct CommentsSheet: View {
                         Menu {
                             ForEach(sorts) { sort in
                                 Button {
+                                    let previousSort = selectedSortToken
                                     selectedSortToken = sort.token
-                                    Task { await loadToken(sort.token, replace: true) }
+                                    sortTask?.cancel()
+                                    sortTask = Task {
+                                        let ok = await loadToken(sort.token, replace: true)
+                                        if !ok && !Task.isCancelled {
+                                            selectedSortToken = previousSort
+                                        }
+                                    }
                                 } label: {
                                     if selectedSortToken == sort.token {
                                         Label(sort.title, systemImage: "checkmark")
@@ -115,8 +133,21 @@ struct CommentsSheet: View {
                     Button("Done") { dismiss() }
                 }
             }
-            .task {
+            .task(id: song.videoID) {
                 await loadInitial()
+            }
+            .onDisappear {
+                sortTask?.cancel()
+            }
+            .alert("Couldn't Load", isPresented: Binding(
+                get: { actionErrorMessage != nil },
+                set: { if !$0 { actionErrorMessage = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                if let actionErrorMessage {
+                    Text(actionErrorMessage)
+                }
             }
         }
     }
@@ -176,6 +207,7 @@ struct CommentsSheet: View {
                             HStack(spacing: 6) {
                                 ForEach(Array(comment.times.prefix(5).enumerated()), id: \.offset) { _, time in
                                     Button {
+                                        guard player.current?.videoID == song.videoID else { return }
                                         player.seek(to: TimeInterval(time.seconds))
                                         dismiss()
                                     } label: {
@@ -187,6 +219,7 @@ struct CommentsSheet: View {
                                             .background(theme.accent.opacity(0.14), in: Capsule())
                                     }
                                     .buttonStyle(.plain)
+                                    .disabled(player.current?.videoID != song.videoID)
                                 }
                             }
                         }
@@ -223,7 +256,7 @@ struct CommentsSheet: View {
                                     if loadingReplies.contains(comment.id) {
                                         ProgressView().controlSize(.mini)
                                     }
-                                    Text(expandedReplies[comment.id] != nil ? String(localized: "Hide replies") : repliesLabel)
+                                    Text(expandedReplies[comment.id] != nil ? String(localized: "Hide Replies") : repliesLabel)
                                         .font(.caption.weight(.medium))
                                         .foregroundStyle(theme.accent)
                                 }
@@ -237,31 +270,49 @@ struct CommentsSheet: View {
     }
 
     private func loadInitial() async {
+        sortTask?.cancel()
+        sortTask = nil
+        comments = []
+        countText = nil
+        sorts = []
+        selectedSortToken = nil
+        createParams = nil
+        continuation = nil
+        expandedReplies = [:]
+        loadingReplies = []
+        localVotes = [:]
+        loadMoreFailed = false
         isLoading = true
         errorMessage = nil
         do {
             let wn = try await ytm.watchNext(videoID: song.videoID)
+            guard !Task.isCancelled else { return }
             guard let token = wn.commentsToken else {
                 comments = []
                 isLoading = false
                 return
             }
-            await loadToken(token, replace: true)
+            _ = await loadToken(token, replace: true)
         } catch {
+            guard !Task.isCancelled else { return }
             errorMessage = error.localizedDescription
             isLoading = false
         }
     }
 
-    private func loadToken(_ token: String, replace: Bool) async {
+    @discardableResult
+    private func loadToken(_ token: String, replace: Bool) async -> Bool {
         if replace {
             isLoading = true
             errorMessage = nil
+            loadMoreFailed = false
         }
         do {
             let page = try await ytm.comments(token)
+            guard !Task.isCancelled else { return false }
             if replace {
                 comments = page.comments
+                expandedReplies = [:]
                 if let c = page.count { countText = c }
                 if !page.sorts.isEmpty {
                     sorts = page.sorts
@@ -269,20 +320,34 @@ struct CommentsSheet: View {
                 }
                 if let params = page.createParams { createParams = params }
             } else {
-                comments.append(contentsOf: page.comments)
+                let existingIDs = Set(comments.map(\.id))
+                comments.append(contentsOf: page.comments.filter { !existingIDs.contains($0.id) })
             }
             continuation = page.continuation
+            loadMoreFailed = false
+            isLoading = false
+            return true
         } catch {
-            if replace { errorMessage = error.localizedDescription }
+            guard !Task.isCancelled else { return false }
+            if replace {
+                if comments.isEmpty {
+                    errorMessage = error.localizedDescription
+                } else {
+                    actionErrorMessage = error.localizedDescription
+                }
+            } else {
+                loadMoreFailed = true
+            }
+            isLoading = false
+            return false
         }
-        isLoading = false
     }
 
     private func loadMore() async {
         guard !isLoadingMore, let token = continuation else { return }
         isLoadingMore = true
         defer { isLoadingMore = false }
-        await loadToken(token, replace: false)
+        _ = await loadToken(token, replace: false)
     }
 
     private func toggleReplies(for commentID: String, token: String) async {
@@ -293,8 +358,13 @@ struct CommentsSheet: View {
         guard !loadingReplies.contains(commentID) else { return }
         loadingReplies.insert(commentID)
         defer { loadingReplies.remove(commentID) }
-        if let page = try? await ytm.comments(token) {
+        do {
+            let page = try await ytm.comments(token)
+            guard !Task.isCancelled else { return }
             expandedReplies[commentID] = page.comments
+        } catch {
+            guard !Task.isCancelled else { return }
+            actionErrorMessage = error.localizedDescription
         }
     }
 
@@ -305,6 +375,7 @@ struct CommentsSheet: View {
             try await ytm.rate(comment, from: currentVote, to: nextVote)
         } catch {
             localVotes[comment.id] = currentVote
+            actionErrorMessage = error.localizedDescription
         }
     }
 
@@ -315,9 +386,11 @@ struct CommentsSheet: View {
         defer { isPosting = false }
         do {
             let posted = try await ytm.postComment(text, params: params)
-            let fallback = Comment(posted: text, by: account.info?.name ?? "You", avatar: account.info?.photo)
+            let fallback = Comment(posted: text, by: account.info?.name ?? String(localized: "You"), avatar: account.info?.photo)
             comments.insert(posted ?? fallback, at: 0)
             newCommentText = ""
-        } catch {}
+        } catch {
+            actionErrorMessage = error.localizedDescription
+        }
     }
 }

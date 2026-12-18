@@ -8,6 +8,7 @@ import UIKit
 final class NowPlayingBridge {
     private var artworkTask: Task<Void, Never>?
     private var artworkURL: URL?
+    private var inFlightArtworkURL: URL?
     private var cachedArtwork: MPMediaItemArtwork?
     private var handlersInstalled = false
 
@@ -99,6 +100,7 @@ final class NowPlayingBridge {
         guard let item else {
             artworkTask?.cancel()
             artworkURL = nil
+            inFlightArtworkURL = nil
             cachedArtwork = nil
             center.nowPlayingInfo = nil
             center.playbackState = .stopped
@@ -133,20 +135,33 @@ final class NowPlayingBridge {
         center.playbackState = isPlaying ? .playing : .paused
         MPRemoteCommandCenter.shared().likeCommand.isActive = isLiked
 
-        if item.artworkURL != artworkURL {
-            artworkTask?.cancel()
-            artworkURL = item.artworkURL
+        let targetURL = item.artworkURL
+        if targetURL != artworkURL {
             cachedArtwork = nil
-            guard let url = item.artworkURL else { return }
-            artworkTask = Task { [weak self] in
-                guard let image = await ArtworkImageCache.shared.image(for: url, pixels: 544),
-                      !Task.isCancelled else { return }
-                let artwork = Self.makeArtwork(image)
-                guard let self, self.artworkURL == url else { return }
-                self.cachedArtwork = artwork
-                var current = MPNowPlayingInfoCenter.default().nowPlayingInfo ?? [:]
-                current[MPMediaItemPropertyArtwork] = artwork
-                MPNowPlayingInfoCenter.default().nowPlayingInfo = current
+            if targetURL != inFlightArtworkURL {
+                artworkTask?.cancel()
+                inFlightArtworkURL = targetURL
+                guard let url = targetURL else {
+                    artworkURL = nil
+                    return
+                }
+                artworkTask = Task { [weak self] in
+                    defer {
+                        if let self, self.inFlightArtworkURL == url {
+                            self.inFlightArtworkURL = nil
+                        }
+                    }
+                    // Use 1080px so offline downloaded tracks hit the same disk cache entry warmed by DownloadStore.
+                    guard let image = await ArtworkImageCache.shared.image(for: url, pixels: 1080),
+                          !Task.isCancelled else { return }
+                    let artwork = Self.makeArtwork(image)
+                    guard let self, self.inFlightArtworkURL == url else { return }
+                    self.artworkURL = url
+                    self.cachedArtwork = artwork
+                    var current = MPNowPlayingInfoCenter.default().nowPlayingInfo ?? [:]
+                    current[MPMediaItemPropertyArtwork] = artwork
+                    MPNowPlayingInfoCenter.default().nowPlayingInfo = current
+                }
             }
         }
     }

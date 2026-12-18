@@ -105,7 +105,13 @@ final class Account {
         guard let cookies else { return await ended(saved) }
         guard !Task.isCancelled else { return }
         let key = saved.key
-        let session = YouTubeSession(cookies: cookies, pageID: identity.pageID) { Account.save($0, as: key) }
+        let savedID = saved.id
+        let session = YouTubeSession(cookies: cookies, pageID: identity.pageID) { [weak self] updated in
+            Task { @MainActor in
+                guard let self, self.accounts.contains(where: { $0.id == savedID }) else { return }
+                Account.save(updated, as: key)
+            }
+        }
         self.session = session
         forgetLibrary()
         await ytm.setAuth(session)
@@ -205,7 +211,8 @@ final class Account {
     /// again if YouTube Music says no.
     @discardableResult
     func renamePlaylist(_ browseID: String, to title: String) async -> Bool {
-        let before = playlists
+        let activeIdentity = identity
+        let previousTitle = playlists.first { $0.browseID == browseID }?.title
         playlists = playlists.map { card in
             card.browseID != browseID ? card : PlaylistCard(browseID: card.browseID, title: title,
                                                             subtitle: card.subtitle, thumbnails: card.thumbnails,
@@ -216,7 +223,13 @@ final class Account {
             devLog("renamed \(browseID)")
             return true
         } catch {
-            playlists = before
+            if identity == activeIdentity, let previousTitle {
+                playlists = playlists.map { card in
+                    card.browseID != browseID ? card : PlaylistCard(browseID: card.browseID, title: previousTitle,
+                                                                    subtitle: card.subtitle, thumbnails: card.thumbnails,
+                                                                    isEditable: card.isEditable)
+                }
+            }
             fail("rename \(browseID)", error)
             return false
         }
@@ -248,13 +261,16 @@ final class Account {
 
     /// Likes, unlikes or dislikes a song. Like buttons change at once, and change back if YouTube says no.
     func rate(_ videoID: String, _ rating: Rating) async {
-        let before = likedIDs
+        let activeIdentity = identity
+        let wasLiked = likedIDs.contains(videoID)
         if rating == .like { likedIDs.insert(videoID) } else { likedIDs.remove(videoID) }
         do {
             try await ytm.rate(videoID, rating)
-            if rating != .like { liked?.removeAll { $0.videoID == videoID } }
+            if identity == activeIdentity, rating != .like { liked?.removeAll { $0.videoID == videoID } }
         } catch {
-            likedIDs = before
+            if identity == activeIdentity {
+                if wasLiked { likedIDs.insert(videoID) } else { likedIDs.remove(videoID) }
+            }
             fail("\(rating.rawValue) \(videoID)", error)
         }
     }

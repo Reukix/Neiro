@@ -29,3 +29,32 @@ struct QueueItem: Identifiable, Hashable, Sendable, Codable {
     /// A video's own 16:9 picture at 1280×720, whatever crop the list it came from showed.
     var videoArtwork: URL? { URL(string: "https://i.ytimg.com/vi/\(videoID)/maxresdefault.jpg") }
 }
+
+/// How playback repeats at the end of a track or queue: off, repeat the queue, or repeat only the current track.
+enum RepeatMode: String, CaseIterable, Codable, Sendable {
+    case off
+    case all
+    case one
+
+    var next: RepeatMode {
+        switch self {
+        case .off: .all
+        case .all: .one
+        case .one: .off
+        }
+    }
+
+    var isActive: Bool { self != .off }
+
+    var symbol: String {
+        self == .one ? "repeat.1" : "repeat"
+    }
+
+    var label: String {
+        switch self {
+        case .off: String(localized: "Repeat Off")
+        case .all: String(localized: "Repeat All")
+        case .one: String(localized: "Repeat One")
+        }
+    }
+}

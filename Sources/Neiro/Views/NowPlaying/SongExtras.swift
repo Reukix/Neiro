@@ -82,6 +82,9 @@ final class SongExtras {
         lyricsOffset = offsetStore.setOffset(0, for: videoID)
     }
 
+    /// Bumped whenever the lyrics cache is cleared so open Lyrics panels reload immediately.
+    private(set) var cacheGeneration = 0
+
     /// Empties cached lyrics (both memory and disk) and reloads the active song's lyrics if applicable.
     func clearLyricsCache() async {
         lyricsTask?.cancel()
@@ -93,6 +96,7 @@ final class SongExtras {
         await lyricsCache.clear()
         loadedLyricsKey = nil
         lyrics = nil
+        cacheGeneration += 1
         if let song = watchedPlayer?.current {
             await preloadMenuBarLyricsIfNeeded(for: song)
         }
@@ -311,6 +315,7 @@ final class SongExtras {
                     preferring: preference,
                     preferTranslation: preferTranslation
                 )
+                guard !Task.isCancelled else { return }
                 await cache.set(value, for: key)
                 if let self, !Task.isCancelled, self.videoID == videoID, self.loadedLyricsKey == key {
                     self.lyrics = .success(value)

@@ -180,10 +180,32 @@ public actor YTMClient {
     /// Resolves a playable audio stream matching `quality` (`highest` prefers Premium 256 kbps AAC itag 141
     /// then Opus 251, `high` prefers Opus 251, `standard` uses AAC 140, `low` uses Data Saver 48–70 kbps).
     public func stream(videoID: String, quality: AudioQuality, allowOpus: Bool = true) async throws -> ResolvedStream {
-        async let tracking = playbackTracking(videoID)
+        // Avoid firing a duplicate webPlayer call when `.highest` with a signed-in Premium account
+        // will already invoke `accountStream` (which returns tracking directly).
+        let willTryAccountFirst = quality == .highest && auth != nil && isPremium != false
+            && cutOff[ClientProfile.webRemix.name] != true
+        let trackingTask: Task<PlaybackTracking?, Never>? = (auth != nil && !willTryAccountFirst)
+            ? Task { await self.playbackTracking(videoID) }
+            : nil
+        defer { trackingTask?.cancel() }
+
         var stream = try await resolveStream(videoID: videoID, quality: quality, allowOpus: allowOpus)
-        if stream.tracking == nil { stream.tracking = await tracking }
-        return await withPlaylist(stream)
+        stream = await withPlaylist(stream)
+
+        if stream.tracking == nil, let trackingTask {
+            // Bound wait on playback tracking so a cold ChallengeSolver JS download never stalls audio startup.
+            stream.tracking = await withTaskGroup(of: PlaybackTracking?.self) { group in
+                group.addTask { await trackingTask.value }
+                group.addTask {
+                    try? await Task.sleep(for: .milliseconds(1500))
+                    return nil
+                }
+                let first = await group.next() ?? nil
+                group.cancelAll()
+                return first
+            }
+        }
+        return stream
     }
 
     /// Signed in, the History URLs for a song streamed anonymously: from the account's web player,

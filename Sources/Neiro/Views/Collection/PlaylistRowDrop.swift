@@ -41,8 +41,9 @@ struct PlaylistRowDrop: DropDelegate {
     func dropExited(info: DropInfo) { gap = nil }
 
     func performDrop(info: DropInfo) -> Bool {
-        defer { gap = nil }
-        drop(gap, moving(info))
+        let target = gap ?? (ordered ? Self.gap(atY: info.location.y, rowHeight: rowHeight, rows: rows) : nil)
+        gap = nil
+        drop(target, moving(info))
         return true
     }
 }

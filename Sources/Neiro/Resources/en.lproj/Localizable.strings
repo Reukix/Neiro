@@ -270,6 +270,7 @@
 "Now Playing" = "Now Playing";
 "OK" = "OK";
 "Off" = "Off";
+"One" = "One";
 "Only while Neiro is in the background." = "Only while Neiro is in the background.";
 "Only you" = "Only you";
 "Open" = "Open";
@@ -337,6 +338,9 @@
 "Removed from %@" = "Removed from %@";
 "Rename" = "Rename";
 "Repeat" = "Repeat";
+"Repeat All" = "Repeat All";
+"Repeat Off" = "Repeat Off";
+"Repeat One" = "Repeat One";
 "Replies" = "Replies";
 "Reply" = "Reply";
 "Replying to" = "Replying to";

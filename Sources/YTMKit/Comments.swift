@@ -239,6 +239,7 @@ extension Pages {
             let utf16 = words.utf16
             guard let seconds = watch["startTimeSeconds"].int, let videoID = watch["videoId"].string,
                   let start = run["startIndex"].int, let length = run["length"].int,
+                  start >= 0, length > 0,
                   let low = utf16.index(utf16.startIndex, offsetBy: start, limitedBy: utf16.endIndex),
                   let high = utf16.index(low, offsetBy: length, limitedBy: utf16.endIndex),
                   let lower = String.Index(low, within: words), let upper = String.Index(high, within: words)

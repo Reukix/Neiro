@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import Observation
 import YTMKit
@@ -21,11 +22,14 @@ final class DownloadStore {
 
     private(set) var downloads: [DownloadedTrack] = []
     private(set) var activeProgress: [String: Double] = [:]
+    private(set) var activeItems: [String: QueueItem] = [:]
     private(set) var failedMessages: [String: String] = [:]
+    private(set) var failedItems: [String: QueueItem] = [:]
 
     @ObservationIgnored private let directory: URL
     @ObservationIgnored private let indexURL: URL
     @ObservationIgnored private var tasks: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored private var taskTokens: [String: UUID] = [:]
     @ObservationIgnored private var byVideoID: [String: DownloadedTrack] = [:]
 
     var totalBytes: Int64 {
@@ -74,31 +78,59 @@ final class DownloadStore {
         let videoID = item.videoID
         guard !isDownloaded(videoID), tasks[videoID] == nil else { return }
         failedMessages[videoID] = nil
+        failedItems[videoID] = nil
+        activeItems[videoID] = item
         activeProgress[videoID] = 0.02
 
         let fileName = "\(videoID).m4a"
         let destination = directory.appendingPathComponent(fileName)
-        let tempURL = directory.appendingPathComponent("\(videoID).part")
+        let token = UUID()
+        // Use a unique `.mp4` temporary filename so AVURLAsset/AVAssetExportSession recognizes the
+        // container format and concurrent cancel/restart cycles never clobber each other's temp file.
+        let tempURL = directory.appendingPathComponent("\(videoID)-\(token.uuidString).mp4")
+        let exportURL = directory.appendingPathComponent("\(videoID)-\(token.uuidString).export.m4a")
+        taskTokens[videoID] = token
 
         tasks[videoID] = Task { [weak self] in
             guard let self else { return }
             defer {
-                self.tasks[videoID] = nil
-                self.activeProgress[videoID] = nil
+                if self.taskTokens[videoID] == token {
+                    self.taskTokens[videoID] = nil
+                    self.tasks[videoID] = nil
+                    self.activeProgress[videoID] = nil
+                    self.activeItems[videoID] = nil
+                }
             }
             do {
                 try? FileManager.default.removeItem(at: tempURL)
+                try? FileManager.default.removeItem(at: exportURL)
                 let stream = try await ytm.downloadAudio(videoID: videoID, to: tempURL) { [weak self] fraction in
                     Task { @MainActor [weak self] in
-                        self?.activeProgress[videoID] = min(max(fraction, 0.02), 0.99)
+                        guard let self, self.taskTokens[videoID] == token else { return }
+                        self.activeProgress[videoID] = min(max(fraction, 0.02), 0.99)
                     }
                 }
-                guard !Task.isCancelled else {
+                guard !Task.isCancelled, self.taskTokens[videoID] == token else {
                     try? FileManager.default.removeItem(at: tempURL)
                     return
                 }
+                let knownDuration = stream.duration ?? item.duration
+                // Export via passthrough trimmed to the true duration so YouTube's fragmented MP4
+                // header + fragment double-duration issue doesn't produce a 2x silent tail offline.
+                let defragmented = await Self.defragmentAudio(from: tempURL, to: exportURL, duration: knownDuration)
+                guard !Task.isCancelled, self.taskTokens[videoID] == token else {
+                    try? FileManager.default.removeItem(at: tempURL)
+                    try? FileManager.default.removeItem(at: exportURL)
+                    return
+                }
                 try? FileManager.default.removeItem(at: destination)
-                try FileManager.default.moveItem(at: tempURL, to: destination)
+                if defragmented {
+                    try FileManager.default.moveItem(at: exportURL, to: destination)
+                    try? FileManager.default.removeItem(at: tempURL)
+                } else {
+                    try? FileManager.default.removeItem(at: exportURL)
+                    try FileManager.default.moveItem(at: tempURL, to: destination)
+                }
 
                 let attrs = try? FileManager.default.attributesOfItem(atPath: destination.path)
                 let fileSize = (attrs?[.size] as? NSNumber)?.int64Value ?? stream.contentLength ?? 0
@@ -119,8 +151,10 @@ final class DownloadStore {
                 await ArtworkImageCache.shared.preload(url: item.artworkURL, pixels: 1080)
             } catch {
                 try? FileManager.default.removeItem(at: tempURL)
-                if !Task.isCancelled {
+                try? FileManager.default.removeItem(at: exportURL)
+                if !Task.isCancelled, self.taskTokens[videoID] == token {
                     failedMessages[videoID] = error.localizedDescription
+                    failedItems[videoID] = item
                 }
             }
         }
@@ -132,14 +166,27 @@ final class DownloadStore {
         }
     }
 
+    func retryDownload(_ videoID: String) {
+        guard let item = failedItems[videoID] else { return }
+        download(item)
+    }
+
+    func dismissFailed(_ videoID: String) {
+        failedMessages[videoID] = nil
+        failedItems[videoID] = nil
+    }
+
     func cancelDownload(_ videoID: String) {
+        taskTokens[videoID] = nil
         tasks[videoID]?.cancel()
         tasks[videoID] = nil
         activeProgress[videoID] = nil
+        activeItems[videoID] = nil
     }
 
     func removeDownload(_ videoID: String) {
         cancelDownload(videoID)
+        dismissFailed(videoID)
         if let record = byVideoID.removeValue(forKey: videoID) {
             try? FileManager.default.removeItem(at: fileURL(for: record))
         }
@@ -151,6 +198,8 @@ final class DownloadStore {
         for id in Array(tasks.keys) {
             cancelDownload(id)
         }
+        failedMessages = [:]
+        failedItems = [:]
         for record in downloads {
             try? FileManager.default.removeItem(at: fileURL(for: record))
         }
@@ -176,6 +225,30 @@ final class DownloadStore {
     private func saveIndex() {
         if let data = try? JSONEncoder().encode(downloads) {
             try? data.write(to: indexURL, options: .atomic)
+        }
+    }
+
+    nonisolated private static func defragmentAudio(
+        from source: URL,
+        to destination: URL,
+        duration: TimeInterval?
+    ) async -> Bool {
+        let asset = AVURLAsset(url: source)
+        guard let session = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetPassthrough) else {
+            return false
+        }
+        session.shouldOptimizeForNetworkUse = true
+        if let duration, duration > 0 {
+            session.timeRange = CMTimeRange(
+                start: .zero,
+                duration: CMTime(seconds: duration, preferredTimescale: 1000)
+            )
+        }
+        do {
+            try await session.export(to: destination, as: .m4a)
+            return FileManager.default.fileExists(atPath: destination.path)
+        } catch {
+            return false
         }
     }
 }

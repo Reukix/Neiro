@@ -28,6 +28,7 @@ final class AppCoordinator {
     var showNowPlaying = false
     var showSignIn = false
     var showSettings = false
+    var pendingSignInAfterSettings = false
     var isPresentingModalDetail = false
     var playlistPickerTrack: Track?
     var pendingRoute: NavigationRoute?

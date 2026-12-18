@@ -314,13 +314,18 @@ private struct Transport: View {
                     .frame(width: 48, height: 48)
                     .contentShape(.circle)
             }
-            Toggle(isOn: $player.repeatAll) {
-                Label("Repeat", systemImage: "repeat")
+            Button {
+                player.repeatMode = player.repeatMode.next
+            } label: {
+                Label(player.repeatMode.label, systemImage: player.repeatMode.symbol)
                     .font(.system(size: 18))
                     .frame(width: 38, height: 38)
                     .contentShape(.circle)
             }
-            .foregroundStyle(player.repeatAll ? AnyShapeStyle(.tint) : AnyShapeStyle(.white))
+            .foregroundStyle(player.repeatMode.isActive ? AnyShapeStyle(.tint) : AnyShapeStyle(.white))
+            .contentTransition(.symbolEffect(.replace))
+            .help(player.repeatMode.label)
+            .accessibilityAddTraits(player.repeatMode.isActive ? .isSelected : [])
         }
         .toggleStyle(.button)
         .labelStyle(.iconOnly)
